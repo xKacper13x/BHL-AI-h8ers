@@ -31,9 +31,7 @@ from medic.logic.salt_triage import question_for
 TOOL_NAME = "register_patient"
 REASON_ARG = "reason"
 
-# =============================================================================
-# BAZA — jedyne miejsce, które dotyka medic/db/db.py
-# =============================================================================
+# BAZA - jedyne miejsce, które dotyka medic/db/db.py
 
 
 def _db_patient_ids(con) -> list[str]:
@@ -49,9 +47,7 @@ def _cell_lookup(con):
     return lambda region, nature: db.get_cell(con, region, nature)
 
 
-# =============================================================================
 # 1. SCHEMAT (to widzi model)
-# =============================================================================
 
 DESCRIPTION = (
     (RegisterPatientArgs.__doc__ or "").strip() + " "
@@ -127,9 +123,7 @@ TOOL_DEFINITION = {                          # format Ollamy (zagnieżdżony "fu
 }
 
 
-# =============================================================================
 # 2. NORMALIZACJA ARGUMENTÓW (małe modele lubią pisać "tak", "34", "nieznane")
-# =============================================================================
 
 UNKNOWN_WORDS = {"", "null", "none", "nieznane", "nieznany", "nie wiadomo", "brak danych", "unknown", "?"}
 YES_WORDS = {"tak", "true", "yes", "1"}
@@ -175,10 +169,7 @@ def _validation_message(err: ValidationError) -> str:
     return "Błędne pola: " + "; ".join(parts) + ". Popraw te pola i wywołaj narzędzie ponownie."
 
 
-# =============================================================================
 # 3. HANDLER
-# =============================================================================
-
 
 def _summary(p: Patient) -> str:
     color = p.color_pl
