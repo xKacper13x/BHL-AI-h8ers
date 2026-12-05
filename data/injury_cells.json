@@ -94,6 +94,26 @@
     "specific": true
   },
   {
+    "id": "head:dislocation_sprain",
+    "region": "head",
+    "nature": "dislocation_sprain",
+    "name_pl": "Zwichnięcie/skręcenie głowy",
+    "signs": [
+      "deformacja w miejscu stawu",
+      "staw zablokowany, brak ruchu",
+      "szybki obrzęk wokół stawu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S03"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
     "id": "head:internal_organ",
     "region": "head",
     "nature": "internal_organ",
@@ -228,7 +248,6 @@
     "lay_phrases": [],
     "icd10_categories": [
       "T33.0",
-      "T33.1",
       "T34.0"
     ],
     "default_severity": "umiarkowany",
@@ -1154,6 +1173,7 @@
     "icd10_categories": [
       "T33.4",
       "T33.5",
+      "T34.4",
       "T34.5"
     ],
     "default_severity": "umiarkowany",
@@ -1418,7 +1438,11 @@
     ],
     "lay_phrases": [],
     "icd10_categories": [
+      "T33.6",
+      "T33.7",
       "T33.8",
+      "T34.6",
+      "T34.7",
       "T34.8"
     ],
     "default_severity": "umiarkowany",
@@ -1545,6 +1569,7 @@
     "lay_phrases": [],
     "icd10_categories": [
       "T68",
+      "T69",
       "T35"
     ],
     "default_severity": "umiarkowany",

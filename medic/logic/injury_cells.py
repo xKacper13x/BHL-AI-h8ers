@@ -43,15 +43,17 @@ SPECIAL_ICD = {   # wyjątki od schematu
     ("head", "burn"): ["T20"], ("neck", "burn"): ["T20"], ("chest", "burn"): ["T21"],
     ("abdomen_pelvis", "burn"): ["T21"], ("upper_limb", "burn"): ["T22", "T23"],
     ("lower_limb", "burn"): ["T24", "T25"], ("multiple", "burn"): ["T29", "T31"],
-    ("head", "cold_injury"): ["T33.0", "T33.1", "T34.0"], ("upper_limb", "cold_injury"): ["T33.4", "T33.5", "T34.5"],
-    ("lower_limb", "cold_injury"): ["T33.8", "T34.8"], ("multiple", "cold_injury"): ["T68", "T35"],
+    ("head", "cold_injury"): ["T33.0", "T34.0"],
+    ("upper_limb", "cold_injury"): ["T33.4", "T33.5", "T34.4", "T34.5"],
+    ("lower_limb", "cold_injury"): ["T33.6", "T33.7", "T33.8", "T34.6", "T34.7", "T34.8"],
+    ("multiple", "cold_injury"): ["T68", "T69", "T35"],
     ("multiple", "superficial"): ["T00"], ("multiple", "open_wound"): ["T01"], ("multiple", "fracture"): ["T02"],
     ("multiple", "crush"): ["T04"], ("multiple", "amputation"): ["T05"],
 }
 
 # Które rodzaje mają sens w której okolicy
 ALLOWED = {
-    "head": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "nerve", "crush", "burn", "cold_injury"],
+    "head": ["superficial", "open_wound", "fracture", "dislocation_sprain", "internal_organ", "blood_vessel", "nerve", "crush", "burn", "cold_injury"],
     "neck": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "crush", "burn"],
     "chest": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "crush", "burn"],
     "abdomen_pelvis": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "crush", "burn"],
@@ -287,6 +289,12 @@ ICD_PREFERENCE = {
     "S15": ("neck", "blood_vessel"), "S35": ("abdomen_pelvis", "blood_vessel"),
     "S45": ("upper_limb", "blood_vessel"), "S75": ("lower_limb", "blood_vessel"),
     "T20": ("head", "burn"),
+    # urazy mięśni i ścięgien kończyn (4. znak 6) — w praktyce jak naderwanie/skręcenie
+    "S46": ("upper_limb", "dislocation_sprain"), "S56": ("upper_limb", "dislocation_sprain"),
+    "S66": ("upper_limb", "dislocation_sprain"), "S76": ("lower_limb", "dislocation_sprain"),
+    "S86": ("lower_limb", "dislocation_sprain"), "S96": ("lower_limb", "dislocation_sprain"),
+    # oko i oczodół — najbliżej rany głowy (czerwone flagi w komórce)
+    "S05": ("head", "open_wound"),
 }
 
 
