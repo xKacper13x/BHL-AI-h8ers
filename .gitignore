@@ -229,3 +229,4 @@ data/vectorstore/
 models/
 logs/
 .venv/
+data/raw/

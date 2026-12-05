@@ -7,8 +7,9 @@ kody S01, objawy, potoczne frazy ("krew z głowy", "rozcięta głowa"), czerwone
 Generowanie:  python -m medic.logic.injury_cells      → zapisuje data/injury_cells.json
 Ogólne objawy rodzaju urazu biorą się z injury_taxonomy.json, a dla najważniejszych komórek
 są nadpisane opisami specyficznymi dla okolicy (OVERRIDES niżej).
-Kody ICD-10 liczone ze struktury rozdziału XIX (blok okolicy + 4. znak rodzaju);
-po imporcie macierzy CDC db.py uzupełnia je o kategorie z tabeli icd10_injury.
+Kody ICD-10 liczone ze struktury rozdziału XIX (blok okolicy + 4. znak rodzaju).
+Odwrotnie: classify_icd("S72.0") → ("lower_limb", "fracture") — tak baza przypisuje
+okolicę i rodzaj każdemu kodowi z polskiego słownika ICD-10 (tabela icd10).
 """
 from __future__ import annotations
 
@@ -274,6 +275,48 @@ def get_cell(region: str | None, nature: str | None) -> dict | None:
         return None
     cells = load_cells()
     return cells.get(f"{region}:{nature}") or cells.get(f"multiple:{nature}")
+
+
+# Kategorie, które pasują do kilku komórek — rozstrzygnięcie ręczne
+ICD_PREFERENCE = {
+    "S12": ("spine", "fracture"), "S13": ("spine", "dislocation_sprain"), "S14": ("spine", "nerve"),
+    "S22": ("chest", "fracture"), "S23": ("spine", "dislocation_sprain"), "S24": ("spine", "nerve"),
+    "S32": ("abdomen_pelvis", "fracture"), "S33": ("spine", "dislocation_sprain"), "S34": ("spine", "nerve"),
+    "S11": ("neck", "open_wound"), "S31": ("abdomen_pelvis", "open_wound"),
+    "S41": ("upper_limb", "open_wound"), "S71": ("lower_limb", "open_wound"),
+    "S15": ("neck", "blood_vessel"), "S35": ("abdomen_pelvis", "blood_vessel"),
+    "S45": ("upper_limb", "blood_vessel"), "S75": ("lower_limb", "blood_vessel"),
+    "T20": ("head", "burn"),
+}
+
+
+@lru_cache
+def _icd_index() -> dict[str, tuple[str, str]]:
+    idx: dict[str, tuple[str, str]] = {}
+    for c in build_cells():
+        if c["region"] in ("junctional", "multiple"):
+            continue
+        for code in c["icd10_categories"]:
+            idx.setdefault(code, (c["region"], c["nature"]))
+    for c in build_cells():                      # multiple — tylko jeśli kod nigdzie indziej
+        if c["region"] == "multiple":
+            for code in c["icd10_categories"]:
+                idx.setdefault(code, (c["region"], c["nature"]))
+    idx.update(ICD_PREFERENCE)
+    return idx
+
+
+def classify_icd(code: str) -> tuple[str | None, str | None]:
+    """Kod ICD-10 (np. 'S72', 'S72.0', 'T33.5') → (region, nature) komórki macierzy."""
+    idx = _icd_index()
+    for key in (code[:5], code[:3]):
+        if key in idx:
+            return idx[key]
+    if code[:1] == "T" and code[1:3].isdigit() and 20 <= int(code[1:3]) <= 32:
+        return ("multiple", "burn")
+    if code[:3] in ("T33", "T34", "T35", "T68", "T69"):
+        return ("multiple", "cold_injury")
+    return (None, None)
 
 
 if __name__ == "__main__":

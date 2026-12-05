@@ -27,10 +27,12 @@ BACKUP_DIR = DATA_DIR / "backups"
 # ---------------------------------------------------------------------------
 # MIGRACJE — tylko dopisuj na końcu listy, nigdy nie zmieniaj istniejących.
 # Numer wersji schematu = PRAGMA user_version.
+# v1 = schemat początkowy (personel, magazyn, pacjenci, audyt, macierz urazów, ICD-10 PL).
 # ---------------------------------------------------------------------------
 MIGRATIONS = [
-    # v1: personel
+    # v1: schemat początkowy
     """
+    -- personel
     CREATE TABLE staff (
         id            TEXT PRIMARY KEY,
         name          TEXT NOT NULL,
@@ -42,34 +44,8 @@ MIGRATIONS = [
         on_duty       INTEGER NOT NULL DEFAULT 1 CHECK (on_duty IN (0,1)),
         updated_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
     );
-    """,
-    # v2: pacjenci (karta TCCC + triaż + status)
-    """
-    CREATE TABLE patients (
-        id                 TEXT PRIMARY KEY,               -- np. P-0001 / numer z karty
-        display_name       TEXT,                           -- nazwisko albo opis, gdy nieznany
-        unit               TEXT,
-        mechanism          TEXT,                           -- mechanizm urazu: wybuch, GSW, wypadek...
-        injuries           TEXT NOT NULL DEFAULT '[]',     -- JSON: [{"region":"lewe udo","type":"laceration"}]
-        vitals             TEXT NOT NULL DEFAULT '{}',     -- JSON: {"hr":120,"sbp":90,"spo2":94,"rr":24,"avpu":"V"}
-        treatments         TEXT NOT NULL DEFAULT '[]',     -- JSON: [{"time":"...","action":"staza","detail":"..."}]
-        tourniquet_time    TEXT,                           -- ISO czas założenia stazy (NULL = brak)
-        triage             TEXT NOT NULL DEFAULT 'UNK'
-                           CHECK (triage IN ('T1','T2','T3','T4','UNK')),
-        status             TEXT NOT NULL DEFAULT 'waiting'
-                           CHECK (status IN ('waiting','in_treatment','awaiting_evac',
-                                             'evacuated','deceased')),
-        assigned_staff_id  TEXT REFERENCES staff(id) ON DELETE SET NULL,
-        location           TEXT,                           -- np. MGRS albo opis
-        notes              TEXT,
-        created_at         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-        updated_at         TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-    );
-    CREATE INDEX idx_patients_triage_status ON patients(triage, status);
-    CREATE INDEX idx_patients_staff ON patients(assigned_staff_id);
-    """,
-    # v3: magazyn
-    """
+
+    -- magazyn
     CREATE TABLE inventory (
         id            TEXT PRIMARY KEY,
         name          TEXT NOT NULL,
@@ -79,74 +55,41 @@ MIGRATIONS = [
         min_quantity  INTEGER NOT NULL DEFAULT 0,          -- poniżej = alarm o braku
         updated_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
     );
-    """,
-    # v4: dziennik audytowy z łańcuchem hashy ("czarna skrzynka")
-    """
-    CREATE TABLE audit_log (
-        id         INTEGER PRIMARY KEY AUTOINCREMENT,
-        ts         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-        actor      TEXT NOT NULL,                          -- 'agent' / 'operator' / id personelu
-        action     TEXT NOT NULL,                          -- np. 'patient.update', 'inventory.use'
-        payload    TEXT NOT NULL DEFAULT '{}',             -- JSON z parametrami
-        prev_hash  TEXT NOT NULL,
-        hash       TEXT NOT NULL
-    );
-    """,
-    # v5: wiek pacjenta (potrzebny do START / JumpSTART)
-    "ALTER TABLE patients ADD COLUMN age INTEGER;",
-    # v6: słownik kodów urazów ICD-10-CM z macierzą CDC (okolica × rodzaj)
-    #     wypełniany przez: python scripts/import_icd10_matrix.py
-    """
-    CREATE TABLE icd10_injury (
-        code         TEXT PRIMARY KEY,          -- np. S72.001A
-        category     TEXT NOT NULL,             -- 3 znaki, np. S72
-        description  TEXT NOT NULL,             -- opis CDC (EN)
-        body_l1      TEXT, body_l2 TEXT, body_l3 TEXT,   -- okolica wg CDC
-        nature_l1    TEXT, nature_l2 TEXT,               -- rodzaj wg CDC
-        region       TEXT,                      -- nasze id z injury_taxonomy.json
-        nature       TEXT                       -- nasze id z injury_taxonomy.json
-    );
-    CREATE INDEX idx_icd10_category ON icd10_injury(category);
-    CREATE INDEX idx_icd10_region_nature ON icd10_injury(region, nature);
-    """,
-    # v7: rozpoznane stany nagłe pacjenta (id z data/conditions.json)
-    "ALTER TABLE patients ADD COLUMN conditions TEXT NOT NULL DEFAULT '[]';",
-    # v8: karta pacjenta wg tabeli podziału odpowiedzialności zespołu
-    #     + komórki macierzy urazów z objawami (injury_cell)
-    """
-    CREATE TABLE patients_new (
+
+    -- karta pacjenta wg tabeli podziału odpowiedzialności zespołu
+    CREATE TABLE patients (
         id                 TEXT PRIMARY KEY,
-        incident_id        TEXT,                      -- deduplikacja: wspólne zdarzenie
+        incident_id        TEXT,                       -- deduplikacja: wspólne zdarzenie
         -- register_patient (LLM z opisu)
-        raw_report         TEXT,                      -- oryginalny meldunek, słowo w słowo
-        description        TEXT,                      -- oczyszczony opis
-        label              TEXT,                      -- krótka etykieta, np. "mężczyzna ~60, niebieska kurtka"
+        raw_report         TEXT,                       -- oryginalny meldunek, słowo w słowo
+        description        TEXT,                       -- oczyszczony opis
+        label              TEXT,                       -- krótka etykieta, np. "mężczyzna ~60, niebieska kurtka"
         mechanism          TEXT,
         age                INTEGER,
         injuries           TEXT NOT NULL DEFAULT '[]', -- JSON: [{type, region, severity, note, nature, cell_id, icd10}]
         injury_tags        TEXT NOT NULL DEFAULT '[]', -- JSON: wartości InjuryType (medic/constants.py)
         conditions         TEXT NOT NULL DEFAULT '[]', -- JSON: id stanów nagłych (data/conditions.json)
         treatment_given    TEXT NOT NULL DEFAULT '[]', -- JSON: [{time, action, item_id, by}]
-        -- register_patient: pola START i krwawienia
+        -- register_patient: pola SALT i krwawienia
         can_walk           INTEGER CHECK (can_walk IN (0,1)),
         breathing          INTEGER CHECK (breathing IN (0,1)),
         resp_rate          INTEGER,
-        perfusion          TEXT CHECK (perfusion IN ('ok','poor')),          -- tętno promieniowe / nawrót kapilarny
+        perfusion          TEXT CHECK (perfusion IN ('ok','poor')),          -- tętno obwodowe
         mental_status      TEXT CHECK (mental_status IN ('A','V','P','U')),  -- AVPU
         severe_bleeding    INTEGER CHECK (severe_bleeding IN (0,1)),
-        bleeding_site      TEXT,                      -- id okolicy
+        bleeding_site      TEXT,                       -- id okolicy
         tourniquet_time    TEXT,
         -- register_patient: liczone przez kod (nie LLM)
         triage_color       TEXT CHECK (triage_color IN ('RED','YELLOW','GREEN','BLACK')),  -- NULL = nieoceniony
-        triage_algorithm   TEXT,                      -- 'SALT' (medic/constants.py)
+        triage_algorithm   TEXT,                       -- 'SALT' (medic/constants.py)
         triage_reason      TEXT,
         evac_priority      TEXT CHECK (evac_priority IN ('urgent','priority','routine','none')),
-        required_role      TEXT,                      -- kompetencja z seed.json
+        required_role      TEXT,                       -- kompetencja z seed.json
         reassessed_at      TEXT,
         -- assign_specialists / allocate_supplies / warstwa ACP
         status             TEXT NOT NULL DEFAULT 'waiting'
                            CHECK (status IN ('waiting','assigned','evacuated','deceased')),
-        proposal           TEXT,                      -- JSON: propozycja czekająca na zgodę operatora
+        proposal           TEXT,                       -- JSON: propozycja czekająca na zgodę operatora
         assigned_staff_id  TEXT REFERENCES staff(id) ON DELETE SET NULL,
         allocated_supplies TEXT NOT NULL DEFAULT '[]', -- JSON: [{item_id, qty}]
         location           TEXT,
@@ -154,24 +97,24 @@ MIGRATIONS = [
         created_at         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
         updated_at         TEXT NOT NULL DEFAULT (datetime('now','localtime'))
     );
-    INSERT INTO patients_new (id, label, mechanism, age, conditions, treatment_given,
-                              tourniquet_time, triage_color, status, assigned_staff_id,
-                              location, notes, created_at, updated_at)
-    SELECT id, display_name, mechanism, age, conditions, treatments, tourniquet_time,
-           CASE triage WHEN 'T1' THEN 'RED' WHEN 'T2' THEN 'YELLOW' WHEN 'T3' THEN 'GREEN'
-                       WHEN 'T4' THEN 'BLACK' END,
-           CASE status WHEN 'in_treatment' THEN 'assigned' WHEN 'awaiting_evac' THEN 'assigned'
-                       ELSE status END,
-           assigned_staff_id, location, notes, created_at, updated_at
-    FROM patients;
-    DROP TABLE patients;
-    ALTER TABLE patients_new RENAME TO patients;
     CREATE INDEX idx_patients_queue ON patients(status, triage_color, created_at);
     CREATE INDEX idx_patients_staff ON patients(assigned_staff_id);
     CREATE INDEX idx_patients_incident ON patients(incident_id);
 
+    -- dziennik audytowy z łańcuchem hashy ("czarna skrzynka")
+    CREATE TABLE audit_log (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+        actor      TEXT NOT NULL,                      -- 'agent' / 'operator' / id personelu
+        action     TEXT NOT NULL,                      -- np. 'patient.save', 'inventory.use'
+        payload    TEXT NOT NULL DEFAULT '{}',
+        prev_hash  TEXT NOT NULL,
+        hash       TEXT NOT NULL
+    );
+
+    -- komórki macierzy urazów (okolica × rodzaj) z objawami — z data/injury_cells.json
     CREATE TABLE injury_cell (
-        id                   TEXT PRIMARY KEY,        -- "head:open_wound"
+        id                   TEXT PRIMARY KEY,         -- "head:open_wound"
         region               TEXT NOT NULL,
         nature               TEXT NOT NULL,
         name_pl              TEXT NOT NULL,
@@ -184,6 +127,18 @@ MIGRATIONS = [
         related_conditions   TEXT NOT NULL DEFAULT '[]'
     );
     CREATE INDEX idx_cell_region_nature ON injury_cell(region, nature);
+
+    -- polski słownik ICD-10 (dane.gov.pl) — z data/icd10_pl.csv
+    CREATE TABLE icd10 (
+        code      TEXT PRIMARY KEY,                    -- np. S72 albo S72.0
+        category  TEXT NOT NULL,                       -- 3 znaki, np. S72
+        name_pl   TEXT NOT NULL,
+        name_en   TEXT,
+        region    TEXT,                                -- komórka macierzy (tylko urazy S/T)
+        nature    TEXT
+    );
+    CREATE INDEX idx_icd10_category ON icd10(category);
+    CREATE INDEX idx_icd10_region_nature ON icd10(region, nature);
     """,
 ]
 
@@ -203,6 +158,10 @@ def _backup(con: sqlite3.Connection, version: int) -> Path:
 
 def migrate(con: sqlite3.Connection) -> int:
     version = con.execute("PRAGMA user_version").fetchone()[0]
+    if version > len(MIGRATIONS):
+        raise RuntimeError(
+            f"Baza ma schemat v{version}, a kod zna tylko v{len(MIGRATIONS)} — to stara baza sprzed "
+            f"resetu migracji. Załóż ją od nowa:  python -m medic.db --reset")
     if version >= len(MIGRATIONS):
         return version
     if version > 0:  # nie ma sensu kopiować pustej bazy
@@ -241,25 +200,29 @@ def seed(con: sqlite3.Connection, path: Path = SEED_PATH) -> None:
             )
 
 
-ICD10_CSV = DATA_DIR / "icd10_injury_matrix.csv"
-ICD10_COLS = ["code", "category", "description", "body_l1", "body_l2", "body_l3",
-              "nature_l1", "nature_l2", "region", "nature"]
+ICD10_CSV = DATA_DIR / "icd10_pl.csv"
 
 
 def seed_icd10(con: sqlite3.Connection, path: Path = ICD10_CSV) -> int:
-    """Wgrywa słownik kodów urazów z data/icd10_injury_matrix.csv (offline).
-    Plik generuje raz: python scripts/import_icd10_matrix.py. Pomija, jeśli tabela jest pełna."""
+    """Wgrywa polski słownik ICD-10 (data/icd10_pl.csv, generuje: scripts/import_icd10_pl.py).
+    Kodom urazów (S/T) przypisuje okolicę i rodzaj z macierzy (injury_cells.classify_icd).
+    Pomija, jeśli tabela jest już pełna."""
     if not path.exists():
         return 0
-    if con.execute("SELECT COUNT(*) FROM icd10_injury").fetchone()[0] > 0:
+    if con.execute("SELECT COUNT(*) FROM icd10").fetchone()[0] > 0:
         return 0
     import csv
+    from medic.logic.injury_cells import classify_icd
+    rows = []
     with path.open(encoding="utf-8", newline="") as f:
-        rows = [[r.get(c) or None for c in ICD10_COLS] for r in csv.DictReader(f)]
+        for r in csv.DictReader(f):
+            code = r["code"]
+            region, nature = classify_icd(code) if code[:1] in "ST" else (None, None)
+            rows.append((code, code[:3], r["name_pl"], r.get("name_en") or None, region, nature))
     with con:
         con.executemany(
-            f"INSERT OR REPLACE INTO icd10_injury ({', '.join(ICD10_COLS)}) "
-            f"VALUES ({', '.join('?' * len(ICD10_COLS))})", rows)
+            "INSERT OR REPLACE INTO icd10 (code, category, name_pl, name_en, region, nature) "
+            "VALUES (?,?,?,?,?,?)", rows)
     return len(rows)
 
 
@@ -452,14 +415,29 @@ def get_cell(con, region: str | None, nature: str) -> dict | None:
     return d
 
 
-def icd_codes(con, categories: list[str], limit: int = 5) -> list[dict]:
-    """Przykładowe pełne kody ICD-10-CM z tabeli icd10_injury dla podanych kategorii (np. S01)."""
+def icd_name_pl(con, code: str) -> str | None:
+    """Polska nazwa kodu ICD-10 (np. 'S72' albo 'S72.0'); dla dłuższych kodów — najbliższy rodzic."""
+    for c in (code[:5], code[:3]):
+        row = con.execute("SELECT name_pl FROM icd10 WHERE code = ?", (c,)).fetchone()
+        if row:
+            return row[0]
+    return None
+
+
+def icd_codes(con, categories: list[str]) -> list[dict]:
+    """Kody ICD-10 z polskimi nazwami dla podanych kategorii (np. ['S01'] → S01, S01.0, S01.1 ...)."""
     out = []
     for cat in categories:
         out += [dict(r) for r in con.execute(
-            "SELECT code, description FROM icd10_injury WHERE code LIKE ? ORDER BY code LIMIT ?",
-            (cat + "%", limit))]
+            "SELECT code, name_pl, region, nature FROM icd10 WHERE code = ? OR code LIKE ? ORDER BY code",
+            (cat, cat + ".%"))]
     return out
+
+
+def icd_for_cell(con, region: str, nature: str) -> list[dict]:
+    """Wszystkie kody ICD-10 przypisane do komórki macierzy (okolica × rodzaj)."""
+    return [dict(r) for r in con.execute(
+        "SELECT code, name_pl FROM icd10 WHERE region = ? AND nature = ? ORDER BY code", (region, nature))]
 
 
 def next_patient_id(con) -> str:
@@ -487,11 +465,13 @@ def cli() -> None:
     v = con.execute("PRAGMA user_version").fetchone()[0]
     n_staff = con.execute("SELECT COUNT(*) FROM staff").fetchone()[0]
     n_inv = con.execute("SELECT COUNT(*) FROM inventory").fetchone()[0]
-    n_icd = con.execute("SELECT COUNT(*) FROM icd10_injury").fetchone()[0]
+    n_icd = con.execute("SELECT COUNT(*) FROM icd10").fetchone()[0]
+    n_inj = con.execute("SELECT COUNT(*) FROM icd10 WHERE region IS NOT NULL").fetchone()[0]
+    n_cells = con.execute("SELECT COUNT(*) FROM injury_cell").fetchone()[0]
     print(f"Baza: {DB_PATH.name} | schemat v{v} | personel: {n_staff} | magazyn: {n_inv} "
-          f"| kody ICD-10: {n_icd}")
+          f"| ICD-10: {n_icd} (urazy w macierzy: {n_inj}) | komórki macierzy: {n_cells}")
     if n_icd == 0:
-        print("  (brak słownika ICD-10 — uruchom raz: python scripts/import_icd10_matrix.py)")
+        print("  (brak słownika ICD-10 — uruchom raz: python scripts/import_icd10_pl.py)")
     for it in low_stock(con):
         print(f"  BRAK: {it['name']} — {it['quantity']}/{it['min_quantity']} {it['unit']}")
 
