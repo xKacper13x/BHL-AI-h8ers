@@ -1,10 +1,17 @@
 # Rdzeń (baza, modele danych, triaż, przydziały)
 pydantic>=2
 
+# Agent i serwer ACP (medic/acp_server.py, medic/llm_client.py)
+agent-client-protocol    # import acp: komunikacja z JetBrains Air po stdio
+openai                   # klient API zgodnego z OpenAI (Ollama: http://localhost:11434/v1)
+python-dotenv            # ustawienia z pliku .env
+
 # Kody QR z instrukcjami (PNG, czysty Python, działa offline) — bez tej paczki treść QR nadal działa,
 # nie powstaje tylko obrazek
 segno
 
-# Rozpoznawanie ran ze zdjęcia (narzędzie classify_wound_photo, model data/vision/wound_cls_yolo11s.pt).
-# Opcjonalne: bez tej paczki agent działa, a narzędzie zwraca komunikat "niedostępne".
-ultralytics
+# Rozpoznawanie ran ze zdjęcia (narzędzie classify_wound_photo, model data/vision/wound_cls_yolo11s.onnx).
+# Bez tych paczek agent działa, a narzędzie zwraca komunikat "niedostępne".
+onnxruntime              # uruchamia model .onnx na CPU, bez PyTorcha
+numpy
+pillow
