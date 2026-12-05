@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from medic.db.db import find_patients, next_patient_id, patient_display, save_patient
 from medic.db.models import RegisterPatientArgs
+from medic.db.db import get_cell
 from medic.logic.card import build_card
 from medic.logic.qr_card import qr_for_patient
 
@@ -29,7 +30,8 @@ FIELD_QUESTIONS = {
 def run(args: RegisterPatientArgs, con, patient_id: str | None = None) -> dict:
     same_name = [p for p in find_patients(con, args.name, active_only=True)
                  if args.name and p.name and p.name.lower() == args.name.lower()] if args.name else []
-    patient, missing = build_card(args, patient_id or next_patient_id(con), con)
+    patient, missing = build_card(args, patient_id or next_patient_id(con),
+                              cell_lookup=lambda region, nature: get_cell(con, region, nature))
     save_patient(con, patient)
     qr_text, qr_png = qr_for_patient(con, patient.id, "patient")
 

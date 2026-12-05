@@ -1,28 +1,76 @@
 """
-Rejestr narzędzi agenta: nazwa → moduł z NAME, ARGS (model Pydantic = schemat dla LLM) i run(args, con).
+Rejestr narzędzi agenta.
 
-    from medic.tools import tool_schemas, call
-    ollama.chat(model=..., messages=..., tools=tool_schemas())
-    result = call(tool_call.function.name, tool_call.function.arguments, con)   # → {"text": ..., ...}
+Dwa sposoby użycia:
 
-Nowe narzędzie: plik w medic/tools/ z NAME, ARGS, run() + dopisanie modułu do _MODULES.
+1. Pętla agenta (medic/agent.py, serwer ACP):
+       from medic.tools import get_tool_definitions, dispatch_tool, PUBLIC_REASON_ARG
+       tools = get_tool_definitions()                 # schematy dla LLM (każde narzędzie ma pole "reason")
+       result = dispatch_tool(name, args, raw_report=tekst_operatora)   # samo otwiera bazę, jeśli nie dostanie con
+
+2. Bezpośrednio (testy, skrypty):
+       from medic.tools import tool_schemas, call
+       result = call(name, arguments, con)            # narzędzia w stylu NAME / ARGS / run(args, con)
+
+Narzędzia widoczne dla LLM:
+  register_patient     -> medic/tools/register.py      (walidacja, kontrola słów kluczowych, SALT, zapis)
+  assign_specialists   -> medic/tools/specialists.py   (przydział personelu; pacjentów można podać po nazwisku)
+  allocate_supplies    -> medic/tools/supplies.py      (przydział sprzętu)
+  patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
+  classify_wound_photo -> medic/tools/classify_wound_photo.py (rodzaj rany ze zdjęcia, YOLO offline)
 """
 from __future__ import annotations
 
-from medic.db.models import tool_schema
-from medic.tools import assign_specialists, classify_wound_photo, patient_guidance, register_patient
+import copy
+from typing import Any
 
-_MODULES = [register_patient, assign_specialists, patient_guidance, classify_wound_photo]
+from medic.db import db as _db
+from medic.db.models import tool_schema
+
+# moduły w stylu NAME / ARGS / run(args, con) — importowane przed re-eksportami poniżej,
+# bo funkcja assign_specialists z specialists.py przesłania nazwę modułu assign_specialists
+from medic.tools import assign_specialists as _assign_specialists_mod
+from medic.tools import classify_wound_photo as _classify_wound_photo_mod
+from medic.tools import patient_guidance as _patient_guidance_mod
+from medic.tools import register_patient as _register_patient_mod
+from medic.tools import register as _register
+from medic.tools import specialists as _specialists
+from medic.tools import supplies as _supplies
+
+from medic.tools.specialists import (  # noqa: F401
+    TOOL_DEFINITION as ASSIGN_SPECIALISTS_DEFINITION,
+    TOOL_SCHEMA as ASSIGN_SPECIALISTS_SCHEMA,
+    apply_assignments,
+    assign_specialists,
+    resolve_required_competency,
+)
+from medic.tools.supplies import (  # noqa: F401
+    TOOL_SCHEMA as ALLOCATE_SUPPLIES_SCHEMA,
+    allocate_supplies,
+    apply_allocation,
+    infer_required_items,
+    load_supply_rules,
+)
+
+PUBLIC_REASON_ARG = "reason"
+_REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co wywołujesz narzędzie."}
+
+
+# =============================================================================
+# 1. Narzędzia NAME / ARGS / run(args, con)
+# =============================================================================
+
+_MODULES = [_register_patient_mod, _assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
 def tool_schemas() -> list[dict]:
-    """Schematy wszystkich zaimplementowanych narzędzi (format Ollama / OpenAI tools)."""
+    """Schematy narzędzi NAME/ARGS/run (format Ollama / OpenAI tools)."""
     return [tool_schema(m.NAME, m.ARGS) for m in _MODULES]
 
 
 def call(name: str, arguments: dict, con) -> dict:
-    """Wywołuje narzędzie po nazwie z argumentami od LLM (walidacja przez model Pydantic)."""
+    """Wywołuje narzędzie NAME/ARGS/run z argumentami od LLM (walidacja przez model Pydantic)."""
     module = TOOLS.get(name)
     if module is None:
         return {"text": f"Nieznane narzędzie: {name}", "error": "unknown_tool"}
@@ -31,3 +79,75 @@ def call(name: str, arguments: dict, con) -> dict:
     except Exception as e:   # noqa: BLE001 — błąd walidacji wraca do LLM jako tekst, żeby poprawił argumenty
         return {"text": f"Błędne argumenty dla {name}: {e}", "error": "invalid_arguments"}
     return module.run(args, con)
+
+
+# =============================================================================
+# 2. API pętli agenta (medic/agent.py)
+# =============================================================================
+
+def _with_reason(definition: dict) -> dict:
+    d = copy.deepcopy(definition)
+    params = d["function"].setdefault("parameters", {"type": "object", "properties": {}})
+    params.setdefault("properties", {})[PUBLIC_REASON_ARG] = _REASON_SCHEMA
+    required = params.setdefault("required", [])
+    if PUBLIC_REASON_ARG not in required:
+        required.append(PUBLIC_REASON_ARG)
+    return d
+
+
+def get_tool_definitions() -> list[dict]:
+    """Narzędzia dla LLM (bez duplikatów nazw)."""
+    defs = [_register.TOOL_DEFINITION, _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
+            tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
+            tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS)]
+    return [_with_reason(d) for d in defs]
+
+
+def _ids_from_names(con, values) -> tuple[list[str] | None, list[str]]:
+    """Imiona i nazwiska / opisy / ID -> ID pacjentów. Zwraca (ids, nierozpoznane lub niejednoznaczne)."""
+    if not values:
+        return None, []
+    if isinstance(values, str):
+        values = [v.strip() for v in values.split(",") if v.strip()]
+    ids, problems = [], []
+    for v in values:
+        p, cands = _db.resolve_patient(con, str(v))
+        if p is not None:
+            ids.append(p.id)
+        else:
+            problems.append(f"{v} ({'kilka osób: ' + ', '.join(_db.patient_display(c) for c in cands) if cands else 'brak w rejestrze'})")
+    return ids or None, problems
+
+
+def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> dict[str, Any]:
+    args = {k: v for k, v in (args or {}).items() if k != PUBLIC_REASON_ARG}
+    if name == "register_patient":
+        report = raw_report or args.pop("raw_report", None) or ""
+        return _register.handle(args, con=con, raw_report=report)
+    if name == "assign_specialists":
+        names = args.pop("patients", None)
+        if names:
+            ids, problems = _ids_from_names(con, names)
+            if problems:
+                return {"ok": False, "error": "Nie rozpoznano pacjentów: " + "; ".join(problems)}
+            args["patient_ids"] = (args.get("patient_ids") or []) + ids
+        return _specialists.handle(args, con=con)
+    if name == "allocate_supplies":
+        ids = args.get("patient_ids")
+        if isinstance(ids, str):
+            ids = [p.strip() for p in ids.split(",") if p.strip()]
+        return _supplies.allocate_supplies(patient_ids=ids or None, dry_run=True, con=con)
+    if name in TOOLS:
+        return call(name, args, con)
+    return {"ok": False, "error": f"Nieznane narzędzie: {name}"}
+
+
+def dispatch_tool(name: str, args: dict[str, Any], con=None, raw_report: str | None = None) -> dict[str, Any]:
+    """Wywołanie narzędzia przez agenta. Zmiany w bazie są tylko propozycjami (dry_run) — zatwierdza operator."""
+    if con is not None:
+        return _dispatch(name, args, con, raw_report)
+    own = _db.connect()
+    try:
+        return _dispatch(name, args, own, raw_report)
+    finally:
+        own.close()

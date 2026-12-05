@@ -1,0 +1,153 @@
+"""Pętla agenta (tool-use / ReAct). Na podstawie agent.py z warsztatów BHL.
+
+1. Wyślij historię + narzędzia do modelu.
+2. Model zwraca odpowiedź końcową albo wywołania narzędzi.
+3. Wykonaj narzędzia, dopisz wyniki do historii.
+4. Powtarzaj, aż model odpowie tekstem albo skończą się iteracje.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Protocol
+
+from .tools import PUBLIC_REASON_ARG, dispatch_tool, get_tool_definitions
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ModelResponse:
+    final_text: str | None = None
+    tool_calls: tuple[ToolCall, ...] = ()
+
+
+class ModelClient(Protocol):
+    def complete(self, messages: list[dict], tools: list[dict]) -> ModelResponse: ...
+
+
+@dataclass(frozen=True)
+class AgentConfig:
+    max_iterations: int = 8
+    max_tool_output_chars: int = 4000
+    trace_file: str | Path | None = None
+
+
+@dataclass
+class AgentResult:
+    status: str  # "success" | "failed"
+    iterations: int
+    final_answer: str | None = None
+    reason: str | None = None
+    tool_results: list[dict[str, Any]] = field(default_factory=list)
+
+
+class Agent:
+    def __init__(self, model_client: ModelClient, system_prompt: str, config: AgentConfig | None = None):
+        self.model_client = model_client
+        self.system_prompt = system_prompt
+        self.config = config or AgentConfig()
+        if self.config.trace_file:
+            Path(self.config.trace_file).parent.mkdir(parents=True, exist_ok=True)
+
+    def run(
+        self,
+        messages: list[dict[str, Any]],
+        user_text: str,
+        on_event: Callable[[str], None] | None = None,
+    ) -> AgentResult:
+        """`messages` to historia sesji - lista jest modyfikowana w miejscu,
+        więc agent pamięta poprzednie wiadomości w tej samej sesji."""
+        if not messages:
+            messages.append({"role": "system", "content": self.system_prompt})
+        messages.append({"role": "user", "content": user_text})
+        self.trace({"type": "user", "text": user_text})
+
+        tools = get_tool_definitions()
+        tool_results: list[dict[str, Any]] = []
+
+        for iteration in range(1, self.config.max_iterations + 1):
+            # 1. Zapytaj model
+            try:
+                response = self.model_client.complete(messages, tools)
+            except Exception as exc:
+                self.trace({"type": "error", "iteration": iteration, "error": str(exc)})
+                return AgentResult("failed", iteration, reason=str(exc), tool_results=tool_results)
+
+            messages.append(model_message(response))
+
+            # 2. Brak narzędzi = odpowiedź końcowa
+            if not response.tool_calls:
+                text = (response.final_text or "").strip()
+                self.trace({"type": "final", "iteration": iteration, "text": text})
+                if not text:
+                    return AgentResult("failed", iteration, reason="model zwrócił pustą odpowiedź", tool_results=tool_results)
+                return AgentResult("success", iteration, final_answer=text, tool_results=tool_results)
+
+            # 3. Wykonaj narzędzia i dopisz wyniki do historii
+            for call in response.tool_calls:
+                reason = call.args.get(PUBLIC_REASON_ARG)
+                args = {k: v for k, v in call.args.items() if k != PUBLIC_REASON_ARG}
+                emit(on_event, f"🔧 {call.name}" + (f": {reason}" if isinstance(reason, str) and reason.strip() else ""))
+
+                result = safe_dispatch(call.name, args)
+                self.trace({"type": "tool", "iteration": iteration, "tool": call.name, "args": args, "result": result})
+                tool_results.append({"tool": call.name, "args": args, "result": result})
+                messages.append(tool_result_message(call, result, self.config.max_tool_output_chars))
+
+        self.trace({"type": "final", "reason": "max iterations"})
+        return AgentResult("failed", self.config.max_iterations, reason="przekroczono limit iteracji", tool_results=tool_results)
+
+    def trace(self, event: dict[str, Any]) -> None:
+        """Czarna skrzynka: jedna linia JSON na zdarzenie."""
+        if not self.config.trace_file:
+            return
+        event = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), **event}
+        with open(self.config.trace_file, "a", encoding="utf-8") as f:
+            f.write(json.dumps(event, ensure_ascii=False, default=str) + "\n")
+
+
+# =============================================================================
+# Pomocnicze
+# =============================================================================
+
+
+def safe_dispatch(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Narzędzie nigdy nie wywala pętli - błąd wraca do modelu jako wynik."""
+    try:
+        result = dispatch_tool(name, args)
+    except Exception as exc:
+        print(f"[medic] tool {name} crashed: {exc!r}", file=sys.stderr)
+        return {"ok": False, "error": f"Narzędzie {name} zgłosiło błąd: {exc}"}
+    return result if isinstance(result, dict) else {"ok": True, "result": result}
+
+
+def model_message(response: ModelResponse) -> dict[str, Any]:
+    return {
+        "role": "assistant",
+        "content": response.final_text or "",
+        "tool_calls": [{"id": c.id, "name": c.name, "args": c.args} for c in response.tool_calls],
+    }
+
+
+def tool_result_message(call: ToolCall, result: dict[str, Any], max_chars: int) -> dict[str, Any]:
+    content = json.dumps(result, ensure_ascii=False, default=str)
+    if len(content) > max_chars:
+        content = content[:max_chars] + "...[ucięte]"
+    return {"role": "tool", "tool_call_id": call.id, "name": call.name, "content": content}
+
+
+def emit(on_event: Callable[[str], None] | None, text: str) -> None:
+    if on_event:
+        try:
+            on_event(text)
+        except Exception as exc:
+            print(f"[medic] on_event error: {exc!r}", file=sys.stderr)

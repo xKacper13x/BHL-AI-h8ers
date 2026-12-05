@@ -262,6 +262,7 @@ class AllocateSuppliesArgs(BaseModel):
 class AssignSpecialistsArgs(BaseModel):
     """Przypisz pacjentów do personelu: najpierw RED, każdy do najmniej obciążonej osoby z kompetencją."""
     patients: Optional[list[str]] = Field(None, description="Konkretni pacjenci — imię i nazwisko (albo samo nazwisko), opis lub ID; null = wszyscy bez opieki")
+    patient_ids: Optional[list[str]] = Field(None, description="ID pacjentów (P-0001...), jeśli są znane; zwykle wystarczy patients")
 
 
 class SelfCareProcedureArgs(BaseModel):

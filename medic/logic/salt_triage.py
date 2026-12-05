@@ -1,33 +1,36 @@
-"""
-Triaż SALT (Sort – Assess – Lifesaving interventions – Treatment/Transport).
 
-Dwa etapy:
-  1. SORT (kolejność oceny, nie kategoria):
-       nie rusza się / oczywiste zagrożenie życia → oceniaj 1.
-       macha / celowe ruchy                        → oceniaj 2.
-       chodzi                                      → oceniaj 3.
-  2. ASSESS (kategoria):
-       nie oddycha (po udrożnieniu dróg oddechowych)         → BLACK
-       którekolwiek NIE:
-         - wykonuje polecenia / celowe ruchy (AVPU A lub V)
-         - ma tętno obwodowe (perfusion = ok)
-         - brak niewydolności oddechowej (oddech ≤ 30/min)
-         - krwotok masywny opanowany
-                                                             → RED
-       wszystkie TAK i tylko drobne obrażenia               → GREEN
-       wszystkie TAK, obrażenia nie tylko drobne            → YELLOW
-
-Kategoria EXPECTANT (szara: żyje, ale małe szanse przy obecnych zasobach) jest decyzją
-lekarza, a nie algorytmu — dlatego nie ma jej w TriageColor; agent zwraca RED.
-
-Siatka bezpieczeństwa: obrażenie z SERIOUS_INJURIES nigdy nie daje GREEN.
-Funkcja zwraca kolor ALBO listę brakujących pól — agent dopytuje tylko o to, czego brakuje.
-"""
 from medic.constants import SERIOUS_INJURIES, TRIAGE_ALGORITHM, InjuryType, TriageColor
 
 COLOR_PL = {"RED": "czerwony", "YELLOW": "żółty", "GREEN": "zielony", "BLACK": "czarny"}
 EVAC_PRIORITY = {"RED": "urgent", "YELLOW": "priority", "GREEN": "routine", "BLACK": "none"}
 MINOR_TYPES = {InjuryType.MINOR_WOUND.value, InjuryType.SPRAIN.value}
+
+# Obrażenia, przy których brak informacji o masywnym krwotoku = trzeba dopytać.
+BLEEDING_PRONE_TYPES = {
+    InjuryType.AMPUTATION.value,
+    InjuryType.GUNSHOT_WOUND.value,
+    InjuryType.PENETRATING_WOUND.value,
+    InjuryType.BLEEDING_WOUND.value,
+}
+
+# Pytania do operatora dla pól z listy "missing" (jedno pytanie naraz).
+QUESTIONS = {
+    "severe_bleeding": "Czy ranny ma masywny krwotok (krew tryska, kałuża krwi, opatrunek przesiąka)?",
+    "breathing": "Czy ranny oddycha?",
+    "breathing_after_airway": "Ranny nie oddycha. Czy oddech wrócił po udrożnieniu dróg oddechowych?",
+    "mental_status": "Czy ranny wykonuje proste polecenia (np. 'ściśnij moją dłoń')?",
+    "perfusion": "Czy wyczuwalne jest tętno na nadgarstku (tętno promieniowe)?",
+    "resp_rate": "Ile oddechów na minutę ma ranny (albo: czy oddycha szybciej niż 30/min)?",
+    "injury_types": "Jakie obrażenia ma ranny?",
+}
+
+
+def question_for(missing: list[str]) -> str | None:
+    """Pytanie do operatora o pierwsze brakujące pole."""
+    for field in missing:
+        if field in QUESTIONS:
+            return QUESTIONS[field]
+    return None
 
 
 def sort_priority(p: dict) -> int:
@@ -41,7 +44,7 @@ def sort_priority(p: dict) -> int:
 
 def salt_triage(p: dict) -> dict:
     """
-    p — pola karty:
+    p - pola karty:
       can_walk, breathing, breathing_after_airway, resp_rate, perfusion ('ok'/'poor'),
       mental_status (AVPU), severe_bleeding, tourniquet_time / bleeding_controlled,
       injury_types (lista wartości InjuryType), minor_injuries_only (ocena LLM, opcjonalna),
@@ -59,7 +62,7 @@ def salt_triage(p: dict) -> dict:
     if p.get("age") is not None and p["age"] < 8:
         warnings.append("Dziecko — SALT zaleca 2 oddechy ratownicze przed uznaniem za zmarłe.")
 
-    # --- oddech ---
+    # oddech
     if p.get("breathing") is None:
         if not p.get("can_walk"):
             return need("breathing")
@@ -74,45 +77,65 @@ def salt_triage(p: dict) -> dict:
             return _result("BLACK", path, warnings, sort)
         path.append("oddech po udrożnieniu dróg oddechowych")
 
-    # --- cztery pytania o zagrożenie życia ---
+    # ztery pytania o zagrożenie życia
     threats, missing = [], []
+    walks = bool(p.get("can_walk"))
+    assumed = []  # co założono tylko dlatego, że ranny chodzi - pokazujemy operatorowi
 
     ms = p.get("mental_status")
-    if ms is None and not p.get("can_walk"):
-        missing.append("mental_status")
+    if ms is None:
+        if walks:
+            assumed.append("wykonuje polecenia")
+        else:
+            missing.append("mental_status")
     elif ms in ("P", "U"):
         threats.append(f"nie wykonuje poleceń (AVPU {ms})")
 
     perf = p.get("perfusion")
-    if perf is None and not p.get("can_walk"):
-        missing.append("perfusion")
+    if perf is None:
+        if walks:
+            assumed.append("tętno obwodowe obecne")
+        else:
+            missing.append("perfusion")
     elif perf == "poor":
         threats.append("brak tętna obwodowego")
 
     rr = p.get("resp_rate")
     if rr is not None and rr > 30:
         threats.append(f"niewydolność oddechowa (oddech {rr}/min)")
-    elif rr is None and not p.get("can_walk"):
-        missing.append("resp_rate")
+    elif rr is None:
+        if walks:
+            assumed.append("oddech ≤ 30/min")
+        else:
+            missing.append("resp_rate")
 
-    if p.get("severe_bleeding"):
+    types = set(p.get("injury_types") or [])
+    bleeding = p.get("severe_bleeding")
+    if bleeding is None and types & BLEEDING_PRONE_TYPES:
+        # Rana, która może krwawić masywnie, a meldunek o tym milczy -> dopytaj (MARCH: M jest pierwsze)
+        missing.insert(0, "severe_bleeding")
+    elif bleeding:
         controlled = p.get("bleeding_controlled")
         if controlled is None:
             controlled = bool(p.get("tourniquet_time"))
+            if not controlled:
+                warnings.append("Brak informacji o zatamowaniu krwotoku - przyjęto, że nieopanowany.")
         if not controlled:
             threats.append("krwotok masywny nieopanowany")
         else:
             path.append("krwotok opanowany")
 
-    if threats:                      # wystarczy jedno NIE → RED, braki już nie zmienią wyniku
+    if assumed and not threats and not missing:
+        warnings.append(f"Ranny chodzi, więc założono: {', '.join(assumed)}. Zweryfikuj przy ponownej ocenie.")
+
+    if threats:                      # wystarczy jedno NIE - RED, braki już nie zmienią wyniku
         path += threats
         return _result("RED", path, warnings, sort)
     if missing:
         return need(*missing)
     path.append("brak bezpośredniego zagrożenia życia")
 
-    # --- tylko drobne obrażenia? ---
-    types = set(p.get("injury_types") or [])
+    # tylko drobne obrażenia?
     serious = sorted(t for t in types if t in {s.value for s in SERIOUS_INJURIES})
     if serious:
         path.append(f"poważne obrażenia: {', '.join(serious)} (nigdy zielony)")
@@ -134,12 +157,12 @@ def salt_triage(p: dict) -> dict:
 
 def _result(color, path, warnings, sort):
     return {
-        "color": TriageColor(color).value,    # → triage_color
+        "color": TriageColor(color).value,    # triage_color
         "color_pl": COLOR_PL[color],
         "evac_priority": EVAC_PRIORITY[color],
         "sort_priority": sort,
         "missing": [],
-        "path": path,                         # → triage_reason
+        "path": path,                         # triage_reason
         "warnings": warnings,
         "source": f"{TRIAGE_ALGORITHM} triage",
     }
@@ -157,6 +180,10 @@ if __name__ == "__main__":
         ("leży, oddycha 20 — nic więcej", {"can_walk": False, "breathing": True, "resp_rate": 20}),
         ("nie oddycha, po udrożnieniu dalej nie", {"can_walk": False, "breathing": False,
                                                    "breathing_after_airway": False}),
+        ("chodzi, rana postrzałowa ręki, o krwotoku nic", {"can_walk": True,
+                                                         "injury_types": ["gunshot_wound"]}),
+        ("chodzi, urwana ręka, krwotok, brak info o stazie",
+         {"can_walk": True, "severe_bleeding": True, "injury_types": ["amputation"]}),
     ]
     for desc, p in cases:
         r = salt_triage(p)
