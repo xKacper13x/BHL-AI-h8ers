@@ -1,0 +1,82 @@
+{
+  "staff": [
+    {
+      "id": "S01",
+      "name": "kpt. lek. Anna Wiśniewska",
+      "role": "lekarz",
+      "competencies": ["triage", "tccc", "iv_access", "airway_advanced", "drug_admin", "chest_decompression"],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 2,
+      "on_duty": 1
+    },
+    {
+      "id": "S02",
+      "name": "st. sierż. Tomasz Kowal",
+      "role": "ratownik medyczny",
+      "competencies": ["triage", "tccc", "iv_access", "airway_basic", "chest_decompression"],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 4,
+      "on_duty": 1
+    },
+    {
+      "id": "S03",
+      "name": "sierż. Marta Zielińska",
+      "role": "pielęgniarka",
+      "competencies": ["tccc", "iv_access", "drug_admin", "burn_care"],
+      "current_load": 0,
+      "max_load": 4,
+      "fatigue": 3,
+      "on_duty": 1
+    },
+    {
+      "id": "S04",
+      "name": "kpr. Piotr Nowak",
+      "role": "sanitariusz",
+      "competencies": ["tccc", "airway_basic", "patient_transport"],
+      "current_load": 0,
+      "max_load": 2,
+      "fatigue": 6,
+      "on_duty": 1
+    },
+    {
+      "id": "S05",
+      "name": "szer. Kamil Dąbrowski",
+      "role": "kierowca-sanitariusz",
+      "competencies": ["tccc", "driving_c", "patient_transport"],
+      "current_load": 0,
+      "max_load": 2,
+      "fatigue": 1,
+      "on_duty": 1
+    },
+    {
+      "id": "S06",
+      "name": "plut. Ewa Lewandowska",
+      "role": "ratownik medyczny",
+      "competencies": ["triage", "tccc", "iv_access", "airway_basic", "radio_comms"],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 8,
+      "on_duty": 0
+    }
+  ],
+  "inventory": [
+    {"id": "I01", "name": "Staza taktyczna CAT", "category": "krwotok", "quantity": 24, "unit": "szt", "min_quantity": 10},
+    {"id": "I02", "name": "Opatrunek osobisty (izraelski) 6\"", "category": "krwotok", "quantity": 40, "unit": "szt", "min_quantity": 15},
+    {"id": "I03", "name": "Gaza hemostatyczna", "category": "krwotok", "quantity": 12, "unit": "szt", "min_quantity": 8},
+    {"id": "I04", "name": "Rurka nosowo-gardłowa NPA 28Fr", "category": "drogi oddechowe", "quantity": 15, "unit": "szt", "min_quantity": 5},
+    {"id": "I05", "name": "Opatrunek wentylowy (chest seal)", "category": "oddychanie", "quantity": 10, "unit": "szt", "min_quantity": 6},
+    {"id": "I06", "name": "Igła do odbarczenia odmy 14G", "category": "oddychanie", "quantity": 6, "unit": "szt", "min_quantity": 4},
+    {"id": "I07", "name": "Zestaw do dostępu dożylnego", "category": "krążenie", "quantity": 20, "unit": "szt", "min_quantity": 8},
+    {"id": "I08", "name": "NaCl 0,9% 500 ml", "category": "krążenie", "quantity": 18, "unit": "szt", "min_quantity": 10},
+    {"id": "I09", "name": "Koc termiczny NRC", "category": "hipotermia", "quantity": 30, "unit": "szt", "min_quantity": 10},
+    {"id": "I10", "name": "Opatrunek hydrożelowy na oparzenia", "category": "oparzenia", "quantity": 7, "unit": "szt", "min_quantity": 8},
+    {"id": "I11", "name": "Szyna SAM", "category": "unieruchomienie", "quantity": 9, "unit": "szt", "min_quantity": 4},
+    {"id": "I12", "name": "Nożyce ratownicze", "category": "narzędzia", "quantity": 8, "unit": "szt", "min_quantity": 3},
+    {"id": "I13", "name": "Rękawiczki nitrylowe", "category": "ochrona", "quantity": 150, "unit": "para", "min_quantity": 50},
+    {"id": "I14", "name": "Pulsoksymetr napalcowy", "category": "monitoring", "quantity": 4, "unit": "szt", "min_quantity": 2},
+    {"id": "I15", "name": "Nosze składane", "category": "transport", "quantity": 3, "unit": "szt", "min_quantity": 2},
+    {"id": "I16", "name": "Karta TCCC", "category": "dokumentacja", "quantity": 60, "unit": "szt", "min_quantity": 20}
+  ]
+}

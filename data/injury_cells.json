@@ -1,0 +1,1556 @@
+[
+  {
+    "id": "head:superficial",
+    "region": "head",
+    "nature": "superficial",
+    "name_pl": "Uraz powierzchowny głowy",
+    "signs": [
+      "otarty naskórek, lekkie sączenie krwi",
+      "siniak, zasinienie, obrzęk po uderzeniu",
+      "ból przy dotyku, pełna ruchomość"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S00"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "head:open_wound",
+    "region": "head",
+    "nature": "open_wound",
+    "name_pl": "Rana głowy (krwawiąca głowa)",
+    "signs": [
+      "krwawiąca rana skóry głowy — skóra głowy krwawi obficie nawet przy małej ranie",
+      "rozcięcie, rana szarpana czoła, łuku brwiowego, owłosionej skóry",
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [
+      "krwawiąca głowa",
+      "krew z głowy",
+      "krew na twarzy",
+      "rozcięta głowa",
+      "rozbita głowa",
+      "rozcięte czoło",
+      "rana na głowie"
+    ],
+    "icd10_categories": [
+      "S01"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "utrata przytomności, wymioty, splątanie → podejrzewaj uraz mózgu (head:internal_organ)",
+      "wgłobienie kości, widoczna tkanka mózgowa",
+      "wyciek płynu z nosa lub uszu"
+    ],
+    "related_conditions": [
+      "traumatic_brain_injury"
+    ],
+    "specific": true
+  },
+  {
+    "id": "head:fracture",
+    "region": "head",
+    "nature": "fracture",
+    "name_pl": "Złamanie kości czaszki / twarzy",
+    "signs": [
+      "wgłobienie lub nierówność kości czaszki",
+      "krwiaki wokół oczu (oczy szopa) lub za uchem",
+      "wyciek płynu z nosa lub ucha",
+      "zniekształcenie twarzy, szczęki",
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [
+      "wgnieciona głowa",
+      "krzywa szczęka",
+      "złamany nos",
+      "siniaki wokół oczu"
+    ],
+    "icd10_categories": [
+      "S02"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "wyciek płynu z nosa/uszu",
+      "zaburzenia przytomności",
+      "krwawienie do dróg oddechowych"
+    ],
+    "related_conditions": [
+      "traumatic_brain_injury"
+    ],
+    "specific": true
+  },
+  {
+    "id": "head:internal_organ",
+    "region": "head",
+    "nature": "internal_organ",
+    "name_pl": "Uraz mózgu (wewnątrzczaszkowy)",
+    "signs": [
+      "utrata przytomności",
+      "splątanie, powtarzanie pytań",
+      "wymioty",
+      "nierówne źrenice",
+      "senność",
+      "drgawki",
+      "głowa: utrata przytomności, splątanie, wymioty, nierówne źrenice, senność",
+      "klatka: narastająca duszność, ból przy oddychaniu, asymetryczne ruchy klatki, spadek SpO₂ (odma)",
+      "brzuch: twardy, bolesny brzuch, objawy wstrząsu bez widocznego krwawienia"
+    ],
+    "lay_phrases": [
+      "stracił przytomność",
+      "nie pamięta co się stało",
+      "wymiotuje po uderzeniu",
+      "zamroczony",
+      "walnął głową"
+    ],
+    "icd10_categories": [
+      "S06"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "triage",
+    "red_flags": [
+      "ponowna utrata przytomności",
+      "nierówne źrenice",
+      "drgawki",
+      "narastająca senność"
+    ],
+    "related_conditions": [
+      "traumatic_brain_injury",
+      "blast_injury"
+    ],
+    "specific": true
+  },
+  {
+    "id": "head:blood_vessel",
+    "region": "head",
+    "nature": "blood_vessel",
+    "name_pl": "Krwotok głowy",
+    "signs": [
+      "krew tryska pulsacyjnie lub wypływa strumieniem",
+      "kałuża krwi pod poszkodowanym",
+      "opatrunek przesiąka w kilkadziesiąt sekund",
+      "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S09"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "head:nerve",
+    "region": "head",
+    "nature": "nerve",
+    "name_pl": "Uraz nerwu głowy",
+    "signs": [
+      "brak czucia lub mrowienie poniżej urazu",
+      "niedowład, nie rusza kończyną",
+      "przy urazie kręgosłupa: niedowład obu nóg lub czterech kończyn"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S04"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "head:crush",
+    "region": "head",
+    "nature": "crush",
+    "name_pl": "Zmiażdżenie głowy",
+    "signs": [
+      "kończyna przygnieciona przez dłuższy czas",
+      "obrzęk, sinica, brak czucia kończyny",
+      "pogorszenie stanu po uwolnieniu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S07"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "head:burn",
+    "region": "head",
+    "nature": "burn",
+    "name_pl": "Oparzenie głowy",
+    "signs": [
+      "zaczerwienienie (I stopień)",
+      "pęcherze (II stopień)",
+      "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+      "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T20"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "burn_care",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "head:cold_injury",
+    "region": "head",
+    "nature": "cold_injury",
+    "name_pl": "Odmrożenie/wychłodzenie głowy",
+    "signs": [
+      "drżenie mięśni, potem jego ustanie",
+      "spowolnienie, splątanie, senność",
+      "zimna, blada lub woskowa skóra palców, uszu, nosa"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T33.0",
+      "T33.1",
+      "T34.0"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "neck:superficial",
+    "region": "neck",
+    "nature": "superficial",
+    "name_pl": "Uraz powierzchowny szyi",
+    "signs": [
+      "otarty naskórek, lekkie sączenie krwi",
+      "siniak, zasinienie, obrzęk po uderzeniu",
+      "ból przy dotyku, pełna ruchomość"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S10"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "neck:open_wound",
+    "region": "neck",
+    "nature": "open_wound",
+    "name_pl": "Rana szyi",
+    "signs": [
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S11"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "neck:fracture",
+    "region": "neck",
+    "nature": "fracture",
+    "name_pl": "Złamanie szyi",
+    "signs": [
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S12"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "neck:internal_organ",
+    "region": "neck",
+    "nature": "internal_organ",
+    "name_pl": "Uraz narządów wewnętrznych szyi",
+    "signs": [
+      "głowa: utrata przytomności, splątanie, wymioty, nierówne źrenice, senność",
+      "klatka: narastająca duszność, ból przy oddychaniu, asymetryczne ruchy klatki, spadek SpO₂ (odma)",
+      "brzuch: twardy, bolesny brzuch, objawy wstrząsu bez widocznego krwawienia"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S11.0",
+      "S11.1"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "triage",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "neck:blood_vessel",
+    "region": "neck",
+    "nature": "blood_vessel",
+    "name_pl": "Krwotok z szyi",
+    "signs": [
+      "obfite krwawienie z rany szyi",
+      "szybko narastający krwiak szyi",
+      "krew tryska pulsacyjnie lub wypływa strumieniem",
+      "kałuża krwi pod poszkodowanym",
+      "opatrunek przesiąka w kilkadziesiąt sekund",
+      "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+    ],
+    "lay_phrases": [
+      "krew z szyi",
+      "rana na szyi tryska",
+      "podcięta szyja"
+    ],
+    "icd10_categories": [
+      "S15"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [
+      "staza niemożliwa — bezpośredni ucisk i tamponada",
+      "narastający obrzęk utrudniający oddychanie"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "neck:crush",
+    "region": "neck",
+    "nature": "crush",
+    "name_pl": "Zmiażdżenie szyi",
+    "signs": [
+      "kończyna przygnieciona przez dłuższy czas",
+      "obrzęk, sinica, brak czucia kończyny",
+      "pogorszenie stanu po uwolnieniu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S17"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "neck:burn",
+    "region": "neck",
+    "nature": "burn",
+    "name_pl": "Oparzenie szyi",
+    "signs": [
+      "zaczerwienienie (I stopień)",
+      "pęcherze (II stopień)",
+      "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+      "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T20"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "burn_care",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "chest:superficial",
+    "region": "chest",
+    "nature": "superficial",
+    "name_pl": "Uraz powierzchowny klatki piersiowej",
+    "signs": [
+      "otarty naskórek, lekkie sączenie krwi",
+      "siniak, zasinienie, obrzęk po uderzeniu",
+      "ból przy dotyku, pełna ruchomość"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S20"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "chest:open_wound",
+    "region": "chest",
+    "nature": "open_wound",
+    "name_pl": "Rana penetrująca klatki piersiowej",
+    "signs": [
+      "rana klatki piersiowej, czasem z zasysaniem powietrza lub pienistą krwią",
+      "duszność",
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [
+      "rana w klatce",
+      "dziura w klatce",
+      "przestrzelona klatka",
+      "świszczy z rany"
+    ],
+    "icd10_categories": [
+      "S21"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "narastająca duszność → odma prężna",
+      "spadek SpO₂",
+      "objawy wstrząsu"
+    ],
+    "related_conditions": [
+      "tension_pneumothorax",
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "chest:fracture",
+    "region": "chest",
+    "nature": "fracture",
+    "name_pl": "Złamanie żeber / mostka",
+    "signs": [
+      "ból klatki nasilający się przy wdechu i kaszlu",
+      "płytki oddech",
+      "trzeszczenie przy dotyku",
+      "paradoksalny ruch fragmentu klatki (cepowata klatka)",
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [
+      "połamane żebra",
+      "boli przy oddychaniu",
+      "uderzył klatką o kierownicę"
+    ],
+    "icd10_categories": [
+      "S22"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "cepowata klatka",
+      "narastająca duszność",
+      "spadek SpO₂"
+    ],
+    "related_conditions": [
+      "tension_pneumothorax"
+    ],
+    "specific": true
+  },
+  {
+    "id": "chest:internal_organ",
+    "region": "chest",
+    "nature": "internal_organ",
+    "name_pl": "Uraz narządów klatki piersiowej (odma, krwiak opłucnej)",
+    "signs": [
+      "narastająca duszność",
+      "asymetryczne ruchy klatki",
+      "ból przy oddychaniu",
+      "spadek SpO₂",
+      "kaszel z krwią",
+      "głowa: utrata przytomności, splątanie, wymioty, nierówne źrenice, senność",
+      "klatka: narastająca duszność, ból przy oddychaniu, asymetryczne ruchy klatki, spadek SpO₂ (odma)",
+      "brzuch: twardy, bolesny brzuch, objawy wstrząsu bez widocznego krwawienia"
+    ],
+    "lay_phrases": [
+      "nie może złapać powietrza",
+      "jedna strona klatki się nie rusza",
+      "dusi się po uderzeniu w klatkę"
+    ],
+    "icd10_categories": [
+      "S26",
+      "S27"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "triage",
+    "red_flags": [
+      "narastająca duszność",
+      "sinica",
+      "objawy wstrząsu"
+    ],
+    "related_conditions": [
+      "tension_pneumothorax",
+      "blast_injury"
+    ],
+    "specific": true
+  },
+  {
+    "id": "chest:blood_vessel",
+    "region": "chest",
+    "nature": "blood_vessel",
+    "name_pl": "Krwotok klatki piersiowej",
+    "signs": [
+      "krew tryska pulsacyjnie lub wypływa strumieniem",
+      "kałuża krwi pod poszkodowanym",
+      "opatrunek przesiąka w kilkadziesiąt sekund",
+      "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S25"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "chest:crush",
+    "region": "chest",
+    "nature": "crush",
+    "name_pl": "Zmiażdżenie klatki piersiowej",
+    "signs": [
+      "kończyna przygnieciona przez dłuższy czas",
+      "obrzęk, sinica, brak czucia kończyny",
+      "pogorszenie stanu po uwolnieniu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S27"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "chest:burn",
+    "region": "chest",
+    "nature": "burn",
+    "name_pl": "Oparzenie klatki piersiowej",
+    "signs": [
+      "zaczerwienienie (I stopień)",
+      "pęcherze (II stopień)",
+      "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+      "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T21"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "burn_care",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "abdomen_pelvis:superficial",
+    "region": "abdomen_pelvis",
+    "nature": "superficial",
+    "name_pl": "Uraz powierzchowny brzucha/miednicy",
+    "signs": [
+      "otarty naskórek, lekkie sączenie krwi",
+      "siniak, zasinienie, obrzęk po uderzeniu",
+      "ból przy dotyku, pełna ruchomość"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S30"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "abdomen_pelvis:open_wound",
+    "region": "abdomen_pelvis",
+    "nature": "open_wound",
+    "name_pl": "Rana brzucha/miednicy",
+    "signs": [
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S31"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "abdomen_pelvis:fracture",
+    "region": "abdomen_pelvis",
+    "nature": "fracture",
+    "name_pl": "Złamanie miednicy",
+    "signs": [
+      "ból miednicy, bioder, krocza",
+      "niestabilność miednicy",
+      "skrócenie lub rotacja kończyny dolnej",
+      "krwiak krocza",
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [
+      "miednica",
+      "nie może ruszyć nogami po upadku",
+      "boli w kroczu",
+      "przejechany"
+    ],
+    "icd10_categories": [
+      "S32"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "objawy wstrząsu — miednica może ukryć duże krwawienie"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "abdomen_pelvis:internal_organ",
+    "region": "abdomen_pelvis",
+    "nature": "internal_organ",
+    "name_pl": "Uraz narządów jamy brzusznej (krwawienie wewnętrzne)",
+    "signs": [
+      "twardy, bolesny brzuch",
+      "narastający obwód brzucha",
+      "objawy wstrząsu bez widocznego krwawienia",
+      "otarcia od pasa bezpieczeństwa",
+      "głowa: utrata przytomności, splątanie, wymioty, nierówne źrenice, senność",
+      "klatka: narastająca duszność, ból przy oddychaniu, asymetryczne ruchy klatki, spadek SpO₂ (odma)",
+      "brzuch: twardy, bolesny brzuch, objawy wstrząsu bez widocznego krwawienia"
+    ],
+    "lay_phrases": [
+      "twardy brzuch",
+      "boli brzuch po uderzeniu",
+      "blady bez krwi",
+      "ślad od pasa"
+    ],
+    "icd10_categories": [
+      "S36",
+      "S37"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "triage",
+    "red_flags": [
+      "objawy wstrząsu",
+      "wytrzewienie (narządy na zewnątrz)"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock",
+      "blast_injury"
+    ],
+    "specific": true
+  },
+  {
+    "id": "abdomen_pelvis:blood_vessel",
+    "region": "abdomen_pelvis",
+    "nature": "blood_vessel",
+    "name_pl": "Krwotok brzucha/miednicy",
+    "signs": [
+      "krew tryska pulsacyjnie lub wypływa strumieniem",
+      "kałuża krwi pod poszkodowanym",
+      "opatrunek przesiąka w kilkadziesiąt sekund",
+      "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S35"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "abdomen_pelvis:crush",
+    "region": "abdomen_pelvis",
+    "nature": "crush",
+    "name_pl": "Zmiażdżenie brzucha/miednicy",
+    "signs": [
+      "kończyna przygnieciona przez dłuższy czas",
+      "obrzęk, sinica, brak czucia kończyny",
+      "pogorszenie stanu po uwolnieniu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S37"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "abdomen_pelvis:burn",
+    "region": "abdomen_pelvis",
+    "nature": "burn",
+    "name_pl": "Oparzenie brzucha/miednicy",
+    "signs": [
+      "zaczerwienienie (I stopień)",
+      "pęcherze (II stopień)",
+      "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+      "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T21"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "burn_care",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "spine:fracture",
+    "region": "spine",
+    "nature": "fracture",
+    "name_pl": "Złamanie kręgosłupa",
+    "signs": [
+      "ból karku lub pleców po urazie",
+      "bolesność przy ucisku na kręgosłup",
+      "mechanizm: upadek z wysokości, wypadek pojazdu",
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [
+      "boli kręgosłup",
+      "spadł z wysokości",
+      "boli kark",
+      "uderzył plecami"
+    ],
+    "icd10_categories": [
+      "S12",
+      "S22",
+      "S32"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "zaburzenia czucia lub ruchu"
+    ],
+    "related_conditions": [],
+    "specific": true
+  },
+  {
+    "id": "spine:dislocation_sprain",
+    "region": "spine",
+    "nature": "dislocation_sprain",
+    "name_pl": "Zwichnięcie/skręcenie kręgosłupa",
+    "signs": [
+      "deformacja w miejscu stawu",
+      "staw zablokowany, brak ruchu",
+      "szybki obrzęk wokół stawu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S13",
+      "S23",
+      "S33"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "spine:nerve",
+    "region": "spine",
+    "nature": "nerve",
+    "name_pl": "Uraz rdzenia kręgowego",
+    "signs": [
+      "brak czucia lub ruchu poniżej poziomu urazu",
+      "mrowienie kończyn",
+      "niedowład obu nóg lub czterech kończyn",
+      "brak czucia lub mrowienie poniżej urazu",
+      "niedowład, nie rusza kończyną",
+      "przy urazie kręgosłupa: niedowład obu nóg lub czterech kończyn"
+    ],
+    "lay_phrases": [
+      "nie czuje nóg",
+      "nie rusza nogami",
+      "sparaliżowany",
+      "spadł na plecy"
+    ],
+    "icd10_categories": [
+      "S14",
+      "S24",
+      "S34"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [
+      "zaburzenia oddychania przy urazie szyjnym",
+      "niskie ciśnienie z wolnym tętnem"
+    ],
+    "related_conditions": [],
+    "specific": true
+  },
+  {
+    "id": "junctional:open_wound",
+    "region": "junctional",
+    "nature": "open_wound",
+    "name_pl": "Rana okolicy węzłowej (pachwina/pacha)",
+    "signs": [
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S11",
+      "S31",
+      "S41",
+      "S71"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "junctional:blood_vessel",
+    "region": "junctional",
+    "nature": "blood_vessel",
+    "name_pl": "Krwotok z okolicy węzłowej (pachwina, pacha)",
+    "signs": [
+      "masywne krwawienie z pachwiny lub pachy",
+      "kałuża krwi",
+      "nie da się założyć stazy na kończynę",
+      "krew tryska pulsacyjnie lub wypływa strumieniem",
+      "kałuża krwi pod poszkodowanym",
+      "opatrunek przesiąka w kilkadziesiąt sekund",
+      "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+    ],
+    "lay_phrases": [
+      "krew z pachwiny",
+      "tryska z pachy",
+      "rana w pachwinie"
+    ],
+    "icd10_categories": [
+      "S15",
+      "S35",
+      "S45",
+      "S75"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [
+      "tamponada gazą hemostatyczną + ucisk",
+      "objawy wstrząsu"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "upper_limb:superficial",
+    "region": "upper_limb",
+    "nature": "superficial",
+    "name_pl": "Uraz powierzchowny kończyny górnej",
+    "signs": [
+      "otarty naskórek, lekkie sączenie krwi",
+      "siniak, zasinienie, obrzęk po uderzeniu",
+      "ból przy dotyku, pełna ruchomość"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S40",
+      "S50",
+      "S60"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "upper_limb:open_wound",
+    "region": "upper_limb",
+    "nature": "open_wound",
+    "name_pl": "Rana kończyny górnej",
+    "signs": [
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S41",
+      "S51",
+      "S61"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "upper_limb:fracture",
+    "region": "upper_limb",
+    "nature": "fracture",
+    "name_pl": "Złamanie kończyny górnej",
+    "signs": [
+      "zniekształcenie ramienia, przedramienia lub nadgarstka",
+      "trzyma rękę drugą ręką",
+      "obrzęk",
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [
+      "złamana ręka",
+      "ręka krzywo",
+      "kość wystaje z ręki"
+    ],
+    "icd10_categories": [
+      "S42",
+      "S52",
+      "S62"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "brak tętna lub czucia w dłoni",
+      "złamanie otwarte"
+    ],
+    "related_conditions": [],
+    "specific": true
+  },
+  {
+    "id": "upper_limb:dislocation_sprain",
+    "region": "upper_limb",
+    "nature": "dislocation_sprain",
+    "name_pl": "Zwichnięcie/skręcenie kończyny górnej",
+    "signs": [
+      "deformacja w miejscu stawu",
+      "staw zablokowany, brak ruchu",
+      "szybki obrzęk wokół stawu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S43",
+      "S53",
+      "S63"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "upper_limb:nerve",
+    "region": "upper_limb",
+    "nature": "nerve",
+    "name_pl": "Uraz nerwu kończyny górnej",
+    "signs": [
+      "brak czucia lub mrowienie poniżej urazu",
+      "niedowład, nie rusza kończyną",
+      "przy urazie kręgosłupa: niedowład obu nóg lub czterech kończyn"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S44",
+      "S54",
+      "S64"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "upper_limb:blood_vessel",
+    "region": "upper_limb",
+    "nature": "blood_vessel",
+    "name_pl": "Krwotok z kończyny górnej",
+    "signs": [
+      "krew tryska z rany ramienia/przedramienia",
+      "opatrunek szybko przesiąka",
+      "krew tryska pulsacyjnie lub wypływa strumieniem",
+      "kałuża krwi pod poszkodowanym",
+      "opatrunek przesiąka w kilkadziesiąt sekund",
+      "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+    ],
+    "lay_phrases": [
+      "tryska krew z ręki",
+      "ręka bardzo krwawi",
+      "przecięta tętnica w ręce"
+    ],
+    "icd10_categories": [
+      "S45",
+      "S55",
+      "S65"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [
+      "staza wysoko na kończynie, zapisz godzinę",
+      "objawy wstrząsu"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "upper_limb:crush",
+    "region": "upper_limb",
+    "nature": "crush",
+    "name_pl": "Zmiażdżenie kończyny górnej",
+    "signs": [
+      "kończyna przygnieciona przez dłuższy czas",
+      "obrzęk, sinica, brak czucia kończyny",
+      "pogorszenie stanu po uwolnieniu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S47",
+      "S57",
+      "S67"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "upper_limb:amputation",
+    "region": "upper_limb",
+    "nature": "amputation",
+    "name_pl": "Amputacja urazowa kończyny górnej",
+    "signs": [
+      "brak dłoni, palców, części ręki",
+      "zwykle masywny krwotok",
+      "brak części kończyny lub palców",
+      "kończyna trzyma się na skórze lub tkankach"
+    ],
+    "lay_phrases": [
+      "urwana ręka",
+      "nie ma dłoni",
+      "odcięte palce"
+    ],
+    "icd10_categories": [
+      "S48",
+      "S58",
+      "S68"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [
+      "natychmiastowa staza",
+      "objawy wstrząsu"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "upper_limb:burn",
+    "region": "upper_limb",
+    "nature": "burn",
+    "name_pl": "Oparzenie kończyny górnej",
+    "signs": [
+      "zaczerwienienie (I stopień)",
+      "pęcherze (II stopień)",
+      "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+      "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T22",
+      "T23"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "burn_care",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "upper_limb:cold_injury",
+    "region": "upper_limb",
+    "nature": "cold_injury",
+    "name_pl": "Odmrożenie/wychłodzenie kończyny górnej",
+    "signs": [
+      "drżenie mięśni, potem jego ustanie",
+      "spowolnienie, splątanie, senność",
+      "zimna, blada lub woskowa skóra palców, uszu, nosa"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T33.4",
+      "T33.5",
+      "T34.5"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "lower_limb:superficial",
+    "region": "lower_limb",
+    "nature": "superficial",
+    "name_pl": "Uraz powierzchowny kończyny dolnej",
+    "signs": [
+      "otarty naskórek, lekkie sączenie krwi",
+      "siniak, zasinienie, obrzęk po uderzeniu",
+      "ból przy dotyku, pełna ruchomość"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S70",
+      "S80",
+      "S90"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "lower_limb:open_wound",
+    "region": "lower_limb",
+    "nature": "open_wound",
+    "name_pl": "Rana kończyny dolnej",
+    "signs": [
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S71",
+      "S81",
+      "S91"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "lower_limb:fracture",
+    "region": "lower_limb",
+    "nature": "fracture",
+    "name_pl": "Złamanie kończyny dolnej",
+    "signs": [
+      "zniekształcenie uda, podudzia lub kostki",
+      "nie może stanąć",
+      "obrzęk",
+      "skrócenie kończyny (udo)",
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [
+      "złamana noga",
+      "noga wygięta",
+      "kość wystaje z nogi",
+      "nie może stanąć"
+    ],
+    "icd10_categories": [
+      "S72",
+      "S82",
+      "S92"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [
+      "brak tętna poniżej złamania",
+      "złamanie otwarte",
+      "złamanie uda — duża utrata krwi"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "lower_limb:dislocation_sprain",
+    "region": "lower_limb",
+    "nature": "dislocation_sprain",
+    "name_pl": "Zwichnięcie/skręcenie kończyny dolnej",
+    "signs": [
+      "deformacja w miejscu stawu",
+      "staw zablokowany, brak ruchu",
+      "szybki obrzęk wokół stawu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S73",
+      "S83",
+      "S93"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "lower_limb:nerve",
+    "region": "lower_limb",
+    "nature": "nerve",
+    "name_pl": "Uraz nerwu kończyny dolnej",
+    "signs": [
+      "brak czucia lub mrowienie poniżej urazu",
+      "niedowład, nie rusza kończyną",
+      "przy urazie kręgosłupa: niedowład obu nóg lub czterech kończyn"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S74",
+      "S84",
+      "S94"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "lower_limb:blood_vessel",
+    "region": "lower_limb",
+    "nature": "blood_vessel",
+    "name_pl": "Krwotok z kończyny dolnej",
+    "signs": [
+      "krew tryska lub wypływa strumieniem z rany uda/podudzia",
+      "kałuża krwi",
+      "opatrunek przesiąka w sekundy",
+      "krew tryska pulsacyjnie lub wypływa strumieniem",
+      "kałuża krwi pod poszkodowanym",
+      "opatrunek przesiąka w kilkadziesiąt sekund",
+      "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+    ],
+    "lay_phrases": [
+      "tryska krew z nogi",
+      "noga krwawi bardzo",
+      "kałuża krwi pod nogą",
+      "przestrzelone udo"
+    ],
+    "icd10_categories": [
+      "S75",
+      "S85",
+      "S95"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [
+      "staza wysoko na kończynie, zapisz godzinę",
+      "krwawienie mimo stazy → druga staza",
+      "objawy wstrząsu"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock"
+    ],
+    "specific": true
+  },
+  {
+    "id": "lower_limb:crush",
+    "region": "lower_limb",
+    "nature": "crush",
+    "name_pl": "Zmiażdżenie kończyny dolnej",
+    "signs": [
+      "kończyna przygnieciona przez dłuższy czas",
+      "obrzęk, sinica, brak czucia kończyny",
+      "pogorszenie stanu po uwolnieniu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "S77",
+      "S87",
+      "S97"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "lower_limb:amputation",
+    "region": "lower_limb",
+    "nature": "amputation",
+    "name_pl": "Amputacja urazowa kończyny dolnej",
+    "signs": [
+      "brak stopy, podudzia lub uda",
+      "kończyna trzyma się na tkankach",
+      "zwykle masywny krwotok",
+      "brak części kończyny lub palców",
+      "kończyna trzyma się na skórze lub tkankach"
+    ],
+    "lay_phrases": [
+      "urwana noga",
+      "nie ma stopy",
+      "mina",
+      "urwało nogę"
+    ],
+    "icd10_categories": [
+      "S78",
+      "S88",
+      "S98"
+    ],
+    "default_severity": "krytyczny",
+    "required_competency": "tccc",
+    "red_flags": [
+      "natychmiastowa staza",
+      "objawy wstrząsu"
+    ],
+    "related_conditions": [
+      "hemorrhagic_shock",
+      "blast_injury"
+    ],
+    "specific": true
+  },
+  {
+    "id": "lower_limb:burn",
+    "region": "lower_limb",
+    "nature": "burn",
+    "name_pl": "Oparzenie kończyny dolnej",
+    "signs": [
+      "zaczerwienienie (I stopień)",
+      "pęcherze (II stopień)",
+      "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+      "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T24",
+      "T25"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "burn_care",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "lower_limb:cold_injury",
+    "region": "lower_limb",
+    "nature": "cold_injury",
+    "name_pl": "Odmrożenie/wychłodzenie kończyny dolnej",
+    "signs": [
+      "drżenie mięśni, potem jego ustanie",
+      "spowolnienie, splątanie, senność",
+      "zimna, blada lub woskowa skóra palców, uszu, nosa"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T33.8",
+      "T34.8"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "multiple:superficial",
+    "region": "multiple",
+    "nature": "superficial",
+    "name_pl": "Uraz powierzchowny wielu okolic",
+    "signs": [
+      "otarty naskórek, lekkie sączenie krwi",
+      "siniak, zasinienie, obrzęk po uderzeniu",
+      "ból przy dotyku, pełna ruchomość"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T00"
+    ],
+    "default_severity": "lekki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "multiple:open_wound",
+    "region": "multiple",
+    "nature": "open_wound",
+    "name_pl": "Rana wielu okolic",
+    "signs": [
+      "widoczna rana z rozchodzącymi się brzegami",
+      "krwawienie ciągłe lub sączące",
+      "otwór wlotowy (i ewentualnie wylotowy)",
+      "ciało obce w ranie"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T01"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "multiple:fracture",
+    "region": "multiple",
+    "nature": "fracture",
+    "name_pl": "Złamanie wielu okolic",
+    "signs": [
+      "zniekształcenie, nienaturalne ustawienie kończyny",
+      "silny ból przy ruchu, nie da się obciążyć",
+      "obrzęk, krwiak",
+      "trzeszczenie (nie sprawdzać celowo)",
+      "widoczna kość = złamanie otwarte"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T02"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "multiple:crush",
+    "region": "multiple",
+    "nature": "crush",
+    "name_pl": "Zmiażdżenie wielu okolic",
+    "signs": [
+      "kończyna przygnieciona przez dłuższy czas",
+      "obrzęk, sinica, brak czucia kończyny",
+      "pogorszenie stanu po uwolnieniu"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T04"
+    ],
+    "default_severity": "ciężki",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "multiple:burn",
+    "region": "multiple",
+    "nature": "burn",
+    "name_pl": "Oparzenie wielu okolic",
+    "signs": [
+      "zaczerwienienie (I stopień)",
+      "pęcherze (II stopień)",
+      "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+      "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T29",
+      "T31"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "burn_care",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  },
+  {
+    "id": "multiple:cold_injury",
+    "region": "multiple",
+    "nature": "cold_injury",
+    "name_pl": "Odmrożenie/wychłodzenie wielu okolic",
+    "signs": [
+      "drżenie mięśni, potem jego ustanie",
+      "spowolnienie, splątanie, senność",
+      "zimna, blada lub woskowa skóra palców, uszu, nosa"
+    ],
+    "lay_phrases": [],
+    "icd10_categories": [
+      "T68",
+      "T35"
+    ],
+    "default_severity": "umiarkowany",
+    "required_competency": "tccc",
+    "red_flags": [],
+    "related_conditions": [],
+    "specific": false
+  }
+]

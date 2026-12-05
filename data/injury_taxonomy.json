@@ -1,0 +1,459 @@
+{
+  "_meta": {
+    "description": "Słownik klasyfikacji obrażeń: rodzaj urazu (kolumny macierzy Barella / 4. znak ICD-10) × okolica ciała (wiersze macierzy / bloki ICD-10) × stopień ciężkości. Służy jako opis enumów dla LLM i jako lista słów kluczowych do dopasowania.",
+    "sources": [
+      "ICD-10 (WHO), rozdział XIX: Urazy, zatrucia i inne określone skutki działania czynników zewnętrznych (S00–T98)",
+      "CDC/NCHS Barell Injury Diagnosis Matrix",
+      "TCCC Guidelines (Joint Trauma System) — kryteria ciężkości krwotoku, odmy, TBI, oparzeń"
+    ],
+    "version": 1
+  },
+  "natures": [
+    {
+      "id": "superficial",
+      "name_pl": "Uraz powierzchowny (otarcie, stłuczenie, siniak)",
+      "icd_4th_char": "0",
+      "definition": "Uszkodzenie tylko powierzchni skóry lub tkanek miękkich bez przerwania ciągłości skóry na całej grubości.",
+      "recognize_by": [
+        "otarty naskórek, lekkie sączenie krwi",
+        "siniak, zasinienie, obrzęk po uderzeniu",
+        "ból przy dotyku, pełna ruchomość"
+      ],
+      "lay_phrases": [
+        "zdarte kolano",
+        "otarcie",
+        "obtarty",
+        "siniak",
+        "stłuczony",
+        "obity",
+        "guz",
+        "zadrapanie",
+        "draśnięcie"
+      ],
+      "distinguish_from": "Rana otwarta — gdy widać głębsze tkanki, brzegi rany się rozchodzą albo krew wypływa ciągle. Złamanie — gdy jest deformacja, trzeszczenie albo nie da się obciążyć kończyny.",
+      "typical_severity": "lekki"
+    },
+    {
+      "id": "open_wound",
+      "name_pl": "Rana otwarta (cięta, szarpana, kłuta, postrzałowa, odłamkowa)",
+      "icd_4th_char": "1",
+      "definition": "Przerwanie ciągłości skóry na całej grubości, z możliwym uszkodzeniem tkanek pod spodem.",
+      "recognize_by": [
+        "widoczna rana z rozchodzącymi się brzegami",
+        "krwawienie ciągłe lub sączące",
+        "otwór wlotowy (i ewentualnie wylotowy)",
+        "ciało obce w ranie"
+      ],
+      "lay_phrases": [
+        "rozcięty",
+        "pocięty",
+        "rana",
+        "dziura",
+        "przestrzelony",
+        "trafiony",
+        "odłamek",
+        "dźgnięty",
+        "nożem",
+        "rozharatany",
+        "leje się krew",
+        "krwawi",
+        "krew z",
+        "krwawienie",
+        "zakrwawiony"
+      ],
+      "distinguish_from": "Uraz naczyń — gdy krew tryska pulsacyjnie albo w ciągu sekund przesiąka opatrunek. Uraz powierzchowny — gdy to tylko otarcie naskórka.",
+      "typical_severity": "umiarkowany"
+    },
+    {
+      "id": "fracture",
+      "name_pl": "Złamanie",
+      "icd_4th_char": "2",
+      "definition": "Przerwanie ciągłości kości, zamknięte (skóra cała) lub otwarte (kość lub rana nad złamaniem).",
+      "recognize_by": [
+        "zniekształcenie, nienaturalne ustawienie kończyny",
+        "silny ból przy ruchu, nie da się obciążyć",
+        "obrzęk, krwiak",
+        "trzeszczenie (nie sprawdzać celowo)",
+        "widoczna kość = złamanie otwarte"
+      ],
+      "lay_phrases": [
+        "złamana",
+        "połamany",
+        "noga wygięta",
+        "ręka krzywo",
+        "chrupnęło",
+        "trzasnęło",
+        "nie może stanąć",
+        "kość wystaje"
+      ],
+      "distinguish_from": "Zwichnięcie — deformacja w obrębie stawu, a nie w połowie kości. Stłuczenie — ból bez deformacji i z zachowaną funkcją.",
+      "typical_severity": "umiarkowany"
+    },
+    {
+      "id": "dislocation_sprain",
+      "name_pl": "Zwichnięcie / skręcenie",
+      "icd_4th_char": "3",
+      "definition": "Przemieszczenie powierzchni stawowych (zwichnięcie) albo naciągnięcie lub naderwanie więzadeł (skręcenie).",
+      "recognize_by": [
+        "deformacja w miejscu stawu",
+        "staw zablokowany, brak ruchu",
+        "szybki obrzęk wokół stawu"
+      ],
+      "lay_phrases": [
+        "skręcona kostka",
+        "wypadł bark",
+        "wybity",
+        "zwichnięty",
+        "przeskoczyło w kolanie",
+        "podwinęła się noga"
+      ],
+      "distinguish_from": "Złamanie — deformacja poza stawem albo gdy nie da się wykluczyć; w razie wątpliwości traktuj jak złamanie.",
+      "typical_severity": "lekki"
+    },
+    {
+      "id": "nerve",
+      "name_pl": "Uraz nerwu / rdzenia kręgowego",
+      "icd_4th_char": "4",
+      "definition": "Uszkodzenie nerwu obwodowego albo rdzenia kręgowego, z zaburzeniami czucia lub ruchu.",
+      "recognize_by": [
+        "brak czucia lub mrowienie poniżej urazu",
+        "niedowład, nie rusza kończyną",
+        "przy urazie kręgosłupa: niedowład obu nóg lub czterech kończyn"
+      ],
+      "lay_phrases": [
+        "nie czuje nogi",
+        "nie czuje rąk",
+        "drętwieje",
+        "mrowi",
+        "nie może ruszyć",
+        "sparaliżowany",
+        "uderzył plecami"
+      ],
+      "distinguish_from": "Brak ruchu z powodu bólu przy złamaniu — przy urazie nerwu brak czucia występuje także bez ruchu.",
+      "typical_severity": "ciężki"
+    },
+    {
+      "id": "blood_vessel",
+      "name_pl": "Uraz naczyń krwionośnych / krwotok",
+      "icd_4th_char": "5",
+      "definition": "Uszkodzenie tętnicy lub żyły z krwawieniem zagrażającym życiu (krwotok masywny).",
+      "recognize_by": [
+        "krew tryska pulsacyjnie lub wypływa strumieniem",
+        "kałuża krwi pod poszkodowanym",
+        "opatrunek przesiąka w kilkadziesiąt sekund",
+        "objawy wstrząsu: bladość, zimny pot, szybkie tętno, splątanie"
+      ],
+      "lay_phrases": [
+        "tryska krew",
+        "sika krew",
+        "leje się",
+        "dużo krwi",
+        "kałuża krwi",
+        "nie da się zatamować",
+        "krwotok",
+        "przesiąka"
+      ],
+      "distinguish_from": "Rana otwarta z umiarkowanym krwawieniem — krwawienie, które ustępuje po ucisku opatrunkiem.",
+      "typical_severity": "krytyczny"
+    },
+    {
+      "id": "internal_organ",
+      "name_pl": "Uraz narządów wewnętrznych (mózg, klatka piersiowa, jama brzuszna)",
+      "icd_4th_char": "S06 / S26–S27 / S36–S37",
+      "definition": "Uszkodzenie narządów wewnątrz czaszki, klatki piersiowej lub jamy brzusznej, często bez dużej rany zewnętrznej.",
+      "recognize_by": [
+        "głowa: utrata przytomności, splątanie, wymioty, nierówne źrenice, senność",
+        "klatka: narastająca duszność, ból przy oddychaniu, asymetryczne ruchy klatki, spadek SpO₂ (odma)",
+        "brzuch: twardy, bolesny brzuch, objawy wstrząsu bez widocznego krwawienia"
+      ],
+      "lay_phrases": [
+        "stracił przytomność",
+        "był nieprzytomny",
+        "wymiotuje",
+        "zamroczony",
+        "nie wie gdzie jest",
+        "nie może oddychać",
+        "dusi się",
+        "boli przy wdechu",
+        "twardy brzuch",
+        "podbrzusze",
+        "fala uderzeniowa",
+        "blisko wybuchu"
+      ],
+      "distinguish_from": "Uraz powierzchowny głowy — guz bez utraty przytomności, wymiotów i splątania.",
+      "typical_severity": "ciężki"
+    },
+    {
+      "id": "crush",
+      "name_pl": "Zmiażdżenie",
+      "icd_4th_char": "7",
+      "definition": "Uraz spowodowany długotrwałym uciskiem dużej masy (gruz, pojazd), z ryzykiem zespołu zmiażdżenia po uwolnieniu.",
+      "recognize_by": [
+        "kończyna przygnieciona przez dłuższy czas",
+        "obrzęk, sinica, brak czucia kończyny",
+        "pogorszenie stanu po uwolnieniu"
+      ],
+      "lay_phrases": [
+        "przygnieciony",
+        "przysypany",
+        "pod gruzami",
+        "pod pojazdem",
+        "zakleszczony",
+        "zmiażdżona"
+      ],
+      "distinguish_from": "Złamanie — zmiażdżenie dotyczy dużego obszaru tkanek i czasu ucisku, często współistnieje ze złamaniem.",
+      "typical_severity": "ciężki"
+    },
+    {
+      "id": "amputation",
+      "name_pl": "Amputacja urazowa",
+      "icd_4th_char": "8",
+      "definition": "Całkowite lub częściowe oderwanie części ciała.",
+      "recognize_by": [
+        "brak części kończyny lub palców",
+        "kończyna trzyma się na skórze lub tkankach",
+        "zwykle masywny krwotok"
+      ],
+      "lay_phrases": [
+        "urwało",
+        "oderwana noga",
+        "nie ma ręki",
+        "odcięty palec",
+        "urwana stopa",
+        "mina"
+      ],
+      "distinguish_from": "—",
+      "typical_severity": "krytyczny"
+    },
+    {
+      "id": "burn",
+      "name_pl": "Oparzenie",
+      "icd_4th_char": "T20–T32",
+      "definition": "Uszkodzenie tkanek przez wysoką temperaturę, prąd, chemikalia lub promieniowanie.",
+      "recognize_by": [
+        "zaczerwienienie (I stopień)",
+        "pęcherze (II stopień)",
+        "skóra biała, skórzasta lub zwęglona, bez bólu w środku (III stopień)",
+        "osmalone brwi lub włosy w nosie, chrypka = podejrzenie oparzenia dróg oddechowych"
+      ],
+      "lay_phrases": [
+        "poparzony",
+        "spalony",
+        "pęcherze",
+        "płonął",
+        "ogień",
+        "pożar pojazdu",
+        "oparzony wrzątkiem",
+        "porażony prądem",
+        "chemikalia",
+        "kwas"
+      ],
+      "distinguish_from": "Odmrożenie — podobne pęcherze, ale po ekspozycji na zimno.",
+      "typical_severity": "umiarkowany"
+    },
+    {
+      "id": "cold_injury",
+      "name_pl": "Hipotermia / odmrożenie",
+      "icd_4th_char": "T33–T35, T68",
+      "definition": "Ogólne wychłodzenie organizmu (hipotermia) lub miejscowe uszkodzenie tkanek przez zimno (odmrożenie).",
+      "recognize_by": [
+        "drżenie mięśni, potem jego ustanie",
+        "spowolnienie, splątanie, senność",
+        "zimna, blada lub woskowa skóra palców, uszu, nosa"
+      ],
+      "lay_phrases": [
+        "zmarznięty",
+        "trzęsie się",
+        "przestał się trząść",
+        "wychłodzony",
+        "długo leżał na zimnie",
+        "odmrożone palce",
+        "w wodzie"
+      ],
+      "distinguish_from": "Wstrząs krwotoczny — też bladość i splątanie, ale z widocznym krwawieniem lub mechanizmem urazu.",
+      "typical_severity": "umiarkowany"
+    }
+  ],
+  "regions": [
+    {
+      "id": "head",
+      "name_pl": "Głowa",
+      "icd": "S00–S09",
+      "lay_phrases": [
+        "głowa",
+        "czaszka",
+        "twarz",
+        "oko",
+        "ucho",
+        "nos",
+        "szczęka",
+        "skroń",
+        "czoło",
+        "potylica"
+      ],
+      "note": "Uraz głowy + utrata przytomności / wymioty / splątanie → podejrzenie urazu mózgu (internal_organ)."
+    },
+    {
+      "id": "neck",
+      "name_pl": "Szyja",
+      "icd": "S10–S19",
+      "lay_phrases": [
+        "szyja",
+        "kark",
+        "gardło",
+        "krtań"
+      ],
+      "note": "Krwawienie z szyi = okolica węzłowa, staza niemożliwa."
+    },
+    {
+      "id": "chest",
+      "name_pl": "Klatka piersiowa",
+      "icd": "S20–S29",
+      "lay_phrases": [
+        "klatka",
+        "pierś",
+        "żebra",
+        "mostek",
+        "płuco",
+        "pod pachą z przodu"
+      ],
+      "note": "Rana penetrująca klatki → opatrunek wentylowy, obserwacja w kierunku odmy."
+    },
+    {
+      "id": "abdomen_pelvis",
+      "name_pl": "Brzuch, dolna część pleców, miednica",
+      "icd": "S30–S39",
+      "lay_phrases": [
+        "brzuch",
+        "podbrzusze",
+        "bok",
+        "lędźwie",
+        "miednica",
+        "biodro od środka",
+        "krocze"
+      ],
+      "note": "Twardy brzuch + wstrząs bez widocznego krwawienia → krwawienie wewnętrzne."
+    },
+    {
+      "id": "spine",
+      "name_pl": "Kręgosłup",
+      "icd": "S12, S22, S32 (złamania kręgów), S14, S24, S34 (rdzeń)",
+      "lay_phrases": [
+        "kręgosłup",
+        "plecy",
+        "kręgi",
+        "upadł na plecy",
+        "spadł z wysokości"
+      ],
+      "note": "Mechanizm (upadek z wysokości, wypadek pojazdu) + ból pleców lub zaburzenia czucia → podejrzenie urazu kręgosłupa."
+    },
+    {
+      "id": "junctional",
+      "name_pl": "Okolice węzłowe (pachwina, pacha, podstawa szyi)",
+      "icd": "części S30–S39, S40–S49, S10–S19",
+      "lay_phrases": [
+        "pachwina",
+        "pacha",
+        "krocze",
+        "nasada uda",
+        "nasada ramienia"
+      ],
+      "note": "Krwotok z okolicy węzłowej: stazy na kończynę nie da się założyć → tamponada gazą hemostatyczną i ucisk."
+    },
+    {
+      "id": "upper_limb",
+      "name_pl": "Kończyna górna",
+      "icd": "S40–S69",
+      "lay_phrases": [
+        "ręka",
+        "ramię",
+        "bark",
+        "łokieć",
+        "przedramię",
+        "nadgarstek",
+        "dłoń",
+        "palec"
+      ],
+      "note": ""
+    },
+    {
+      "id": "lower_limb",
+      "name_pl": "Kończyna dolna",
+      "icd": "S70–S99",
+      "lay_phrases": [
+        "noga",
+        "udo",
+        "kolano",
+        "podudzie",
+        "łydka",
+        "goleń",
+        "kostka",
+        "stopa",
+        "pięta",
+        "palec u nogi",
+        "udzie",
+        "uda"
+      ],
+      "note": ""
+    },
+    {
+      "id": "multiple",
+      "name_pl": "Wiele okolic / całe ciało",
+      "icd": "T00–T07",
+      "lay_phrases": [
+        "cały poobijany",
+        "wszędzie",
+        "wiele ran",
+        "całe ciało"
+      ],
+      "note": "Przy oparzeniach podać % powierzchni ciała."
+    }
+  ],
+  "severity_levels": [
+    {
+      "id": "lekki",
+      "rank": 1,
+      "start_hint": "zielony",
+      "criteria": [
+        "chodzi samodzielnie",
+        "krwawienie ustaje po zwykłym opatrunku",
+        "brak zaburzeń oddychania i przytomności",
+        "oparzenie I stopnia lub małe (< 1% ciała, ok. dłoń poszkodowanego) II stopnia, nie na twarzy"
+      ]
+    },
+    {
+      "id": "umiarkowany",
+      "rank": 2,
+      "start_hint": "żółty",
+      "criteria": [
+        "nie chodzi, ale oddycha < 30/min, ma tętno na nadgarstku i wykonuje polecenia",
+        "złamanie zamknięte kończyny bez zaburzeń krążenia poniżej",
+        "rana wymagająca opatrunku uciskowego, krwawienie opanowane",
+        "oparzenie II stopnia ok. 10–20% ciała"
+      ]
+    },
+    {
+      "id": "ciężki",
+      "rank": 3,
+      "start_hint": "czerwony",
+      "criteria": [
+        "oddech > 30/min lub brak tętna na nadgarstku / nawrót kapilarny > 2 s",
+        "nie wykonuje poleceń, splątanie, utrata przytomności po urazie głowy",
+        "rana penetrująca klatki piersiowej lub brzucha",
+        "złamanie otwarte lub z brakiem tętna poniżej",
+        "oparzenie > 20% ciała, twarzy lub dróg oddechowych"
+      ]
+    },
+    {
+      "id": "krytyczny",
+      "rank": 4,
+      "start_hint": "czerwony (natychmiast)",
+      "criteria": [
+        "krwotok masywny (tryska, kałuża, przesiąka w sekundy)",
+        "amputacja urazowa",
+        "objawy odmy prężnej: narastająca duszność, spadek SpO₂ po urazie klatki",
+        "brak oddechu, który wraca po udrożnieniu dróg oddechowych"
+      ]
+    }
+  ]
+}

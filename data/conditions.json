@@ -1,0 +1,275 @@
+{
+  "_meta": {
+    "description": "Stany nagłe (nie tylko urazy mechaniczne): objawy i okoliczności, po których można je rozpoznać w terenie. Uzupełnia injury_taxonomy.json. Opisy na poziomie pierwszej pomocy — bez leków i dawek.",
+    "fields": {
+      "symptoms": "co zgłasza poszkodowany",
+      "signs": "co widać lub da się zmierzyć",
+      "context": "okoliczności, które zwiększają prawdopodobieństwo",
+      "lay_phrases": "jak to opisze ktoś w stresie (do dopasowania słów kluczowych)",
+      "distinguish_from": "z czym łatwo pomylić",
+      "red_flags": "objawy wymagające natychmiastowej reakcji personelu",
+      "related_nature": "powiązany rodzaj urazu z injury_taxonomy.json (jeśli jest)"
+    },
+    "sources": [
+      "ICD-10 (WHO) — kody stanów",
+      "TCCC Guidelines (Joint Trauma System) — wstrząs, odma prężna, TBI, hipotermia, oparzenia",
+      "Ogólnie przyjęte zasady pierwszej pomocy (ERC / PCK) — do zweryfikowania przez zespół"
+    ],
+    "version": 1
+  },
+
+  "conditions": [
+    {
+      "id": "hemorrhagic_shock",
+      "name_pl": "Wstrząs krwotoczny (hipowolemiczny)",
+      "icd10": ["R57.1", "T79.4"],
+      "symptoms": ["zawroty głowy", "pragnienie", "osłabienie", "lęk, niepokój"],
+      "signs": ["blada, zimna, wilgotna skóra", "szybkie, słabe tętno", "brak tętna na nadgarstku", "nawrót kapilarny > 2 s", "przyspieszony oddech", "splątanie, senność, utrata przytomności"],
+      "context": ["duża utrata krwi z rany", "uraz brzucha lub miednicy bez widocznego krwawienia", "amputacja"],
+      "lay_phrases": ["blady jak ściana", "zimny pot", "słabnie", "odpływa", "traci kontakt", "dużo krwi stracił", "zimne ręce"],
+      "distinguish_from": "Hipotermia — też blada, zimna skóra, ale bez utraty krwi i z historią zimna. Omdlenie — szybki powrót świadomości po położeniu.",
+      "red_flags": ["brak tętna na nadgarstku", "pogorszenie przytomności", "narastające tętno przy spadku ciśnienia"],
+      "related_nature": "blood_vessel"
+    },
+    {
+      "id": "tension_pneumothorax",
+      "name_pl": "Odma prężna",
+      "icd10": ["S27.0"],
+      "symptoms": ["narastająca duszność", "ból w klatce piersiowej", "uczucie braku powietrza"],
+      "signs": ["szybki, płytki oddech", "asymetryczne ruchy klatki piersiowej", "spadek SpO₂", "sinica", "objawy wstrząsu", "poszerzone żyły szyjne (nie zawsze widoczne)"],
+      "context": ["rana penetrująca klatki piersiowej", "uraz tępy klatki (upadek, wypadek, fala uderzeniowa)", "pogorszenie po założeniu opatrunku na ranę klatki"],
+      "lay_phrases": ["nie może złapać powietrza", "dusi się coraz bardziej", "jedna strona klatki się nie rusza", "sinieje", "rana w klatce"],
+      "distinguish_from": "Atak astmy — świszczący oddech, brak urazu. Panika/ostra reakcja na stres — saturacja prawidłowa, brak urazu klatki.",
+      "red_flags": ["narastająca duszność po urazie klatki", "spadek SpO₂", "objawy wstrząsu przy urazie klatki"],
+      "related_nature": "internal_organ"
+    },
+    {
+      "id": "traumatic_brain_injury",
+      "name_pl": "Uraz mózgu / wstrząśnienie mózgu",
+      "icd10": ["S06", "S06.0"],
+      "symptoms": ["ból głowy", "nudności", "zawroty głowy", "zaburzenia widzenia", "dzwonienie w uszach", "niepamięć zdarzenia"],
+      "signs": ["utrata przytomności (nawet krótka)", "splątanie, powtarzanie pytań", "wymioty", "nierówne źrenice", "senność", "drgawki", "wyciek płynu z nosa lub ucha"],
+      "context": ["uderzenie w głowę", "upadek", "wypadek pojazdu", "bliski wybuch (fala uderzeniowa)"],
+      "lay_phrases": ["walnął głową", "stracił przytomność", "był nieprzytomny chwilę", "nie pamięta co się stało", "pyta ciągle o to samo", "wymiotuje", "zamroczony", "blisko wybuchu"],
+      "distinguish_from": "Hipoglikemia — splątanie bez urazu głowy, poprawa po cukrze. Zatrucie tlenkiem węgla — ból głowy u kilku osób w zamkniętym pomieszczeniu.",
+      "red_flags": ["ponowna utrata przytomności", "powtarzające się wymioty", "nierówne źrenice", "narastająca senność", "drgawki", "osłabienie jednej strony ciała"],
+      "related_nature": "internal_organ"
+    },
+    {
+      "id": "hypothermia",
+      "name_pl": "Hipotermia (wychłodzenie)",
+      "icd10": ["T68"],
+      "symptoms": ["uczucie zimna", "zmęczenie", "trudności z mówieniem"],
+      "signs": ["silne drżenie mięśni, później jego ustanie", "zimna, blada skóra", "spowolnienie ruchów, niezgrabność", "splątanie, apatia", "wolny oddech i tętno w ciężkiej postaci"],
+      "context": ["długie przebywanie na zimnie, wietrze, w mokrej odzieży", "leżenie na ziemi", "zanurzenie w wodzie", "utrata krwi (ranni wychładzają się szybciej)"],
+      "lay_phrases": ["zmarznięty", "trzęsie się", "przestał się trząść", "zimny jak lód", "bełkocze", "długo leżał na zimnie", "wpadł do wody", "mokry"],
+      "distinguish_from": "Wstrząs — bladość i splątanie po utracie krwi. Uraz mózgu — splątanie po urazie głowy. Upojenie alkoholowe — może współistnieć.",
+      "red_flags": ["ustanie drżenia przy zimnej skórze", "splątanie lub senność", "wolny, płytki oddech"],
+      "related_nature": "cold_injury"
+    },
+    {
+      "id": "frostbite",
+      "name_pl": "Odmrożenie",
+      "icd10": ["T33", "T34", "T35"],
+      "symptoms": ["drętwienie", "mrowienie, pieczenie", "brak czucia w palcach, uszach, nosie"],
+      "signs": ["skóra biała, woskowa lub szaroniebieska", "twarda w dotyku", "pęcherze po ogrzaniu", "czarne zmiany w ciężkiej postaci"],
+      "context": ["mróz, wiatr", "mokre rękawice lub buty", "ciasne obuwie", "unieruchomienie"],
+      "lay_phrases": ["odmrożone palce", "nie czuje palców", "palce białe", "uszy zmarznięte", "palce twarde"],
+      "distinguish_from": "Oparzenie — też pęcherze, ale po ekspozycji na ciepło. Uraz nerwu — brak czucia bez zmiany wyglądu skóry.",
+      "red_flags": ["skóra twarda i biała", "czarne przebarwienia", "współistniejąca hipotermia"],
+      "related_nature": "cold_injury"
+    },
+    {
+      "id": "heat_exhaustion",
+      "name_pl": "Wyczerpanie cieplne",
+      "icd10": ["T67.5"],
+      "symptoms": ["silne zmęczenie", "ból głowy", "nudności", "zawroty głowy", "pragnienie", "skurcze mięśni"],
+      "signs": ["obfite pocenie się", "blada, chłodna, wilgotna skóra", "szybkie tętno", "prawidłowa świadomość"],
+      "context": ["wysiłek w upale", "pełne umundurowanie lub kamizelka", "mało picia"],
+      "lay_phrases": ["przegrzał się", "słabo mu w upale", "leje się z niego pot", "kręci mu się w głowie od gorąca", "skurcze"],
+      "distinguish_from": "Udar cieplny — zaburzenia świadomości i gorąca skóra. To kluczowa różnica.",
+      "red_flags": ["splątanie lub dziwne zachowanie", "przestaje się pocić", "brak poprawy po odpoczynku w cieniu"],
+      "related_nature": null
+    },
+    {
+      "id": "heat_stroke",
+      "name_pl": "Udar cieplny",
+      "icd10": ["T67.0"],
+      "symptoms": ["silny ból głowy", "dezorientacja"],
+      "signs": ["zaburzenia świadomości: splątanie, agresja, bełkot, utrata przytomności", "gorąca skóra (sucha lub spocona)", "bardzo wysoka temperatura ciała", "drgawki", "szybkie tętno i oddech"],
+      "context": ["intensywny wysiłek w upale", "zamknięty, nagrzany pojazd", "odwodnienie"],
+      "lay_phrases": ["gorący jak piec", "majaczy w upale", "dziwnie się zachowuje", "zasłabł w upale", "przestał się pocić", "drgawki w upale"],
+      "distinguish_from": "Wyczerpanie cieplne — świadomość zachowana. Hipoglikemia — splątanie, ale bez przegrzania.",
+      "red_flags": ["każde zaburzenie świadomości w upale", "drgawki", "utrata przytomności"],
+      "related_nature": null
+    },
+    {
+      "id": "dehydration",
+      "name_pl": "Odwodnienie",
+      "icd10": ["E86"],
+      "symptoms": ["silne pragnienie", "suchość w ustach", "zmęczenie", "ból głowy", "zawroty głowy przy wstawaniu"],
+      "signs": ["suche śluzówki", "mało i ciemny mocz", "przyspieszone tętno", "zapadnięte oczy"],
+      "context": ["upał, wysiłek", "biegunka, wymioty", "brak dostępu do wody"],
+      "lay_phrases": ["nie pił od rana", "suchy w ustach", "nie sika", "wymiotuje od wczoraj", "biegunka"],
+      "distinguish_from": "Wstrząs krwotoczny — podobne objawy krążeniowe, ale po utracie krwi.",
+      "red_flags": ["splątanie", "brak oddawania moczu", "omdlenia"],
+      "related_nature": null
+    },
+    {
+      "id": "hypoglycemia",
+      "name_pl": "Hipoglikemia (niski cukier)",
+      "icd10": ["E16.2"],
+      "symptoms": ["nagły głód", "drżenie rąk", "kołatanie serca", "osłabienie", "zaburzenia widzenia"],
+      "signs": ["bladość, zimny pot", "nagła zmiana zachowania: rozdrażnienie, agresja, splątanie", "bełkotliwa mowa", "drgawki lub utrata przytomności w ciężkiej postaci"],
+      "context": ["osoba z cukrzycą, przyjmująca insulinę", "długo bez jedzenia", "duży wysiłek"],
+      "lay_phrases": ["cukrzyk", "ma cukrzycę", "bierze insulinę", "spadł mu cukier", "dziwnie się zachowuje", "trzęsą mu się ręce", "nie jadł cały dzień", "zachowuje się jak pijany"],
+      "distinguish_from": "Uraz mózgu — po urazie głowy. Upojenie alkoholowe — zapach alkoholu, ale może współistnieć. Udar mózgu — objawy jednostronne.",
+      "red_flags": ["utrata przytomności", "drgawki", "nie jest w stanie bezpiecznie połknąć"],
+      "related_nature": null
+    },
+    {
+      "id": "anaphylaxis",
+      "name_pl": "Anafilaksja (ciężka reakcja alergiczna)",
+      "icd10": ["T78.2"],
+      "symptoms": ["swędzenie", "uczucie ściskania w gardle", "trudności w połykaniu", "duszność", "uczucie zagrożenia"],
+      "signs": ["pokrzywka, zaczerwienienie skóry", "obrzęk warg, języka, twarzy", "świszczący oddech, chrypka", "objawy wstrząsu: bladość, słabe tętno", "wymioty"],
+      "context": ["użądlenie owada", "jedzenie (orzechy, owoce morza)", "podanie leku", "znana alergia"],
+      "lay_phrases": ["użądliła go osa", "spuchł", "puchnie mu twarz", "spuchnięte usta", "wysypka", "ściska go w gardle", "ma alergię", "uczulony"],
+      "distinguish_from": "Atak astmy — duszność bez pokrzywki i obrzęków. Napad paniki — brak zmian skórnych i obrzęku.",
+      "red_flags": ["obrzęk języka lub gardła", "duszność, świst", "objawy wstrząsu", "chrypka"],
+      "related_nature": null
+    },
+    {
+      "id": "asthma_attack",
+      "name_pl": "Atak astmy / skurcz oskrzeli",
+      "icd10": ["J45", "J46"],
+      "symptoms": ["duszność", "ucisk w klatce piersiowej", "kaszel"],
+      "signs": ["świszczący oddech, wydłużony wydech", "siedzi pochylony do przodu", "mówi pojedynczymi słowami", "sinica w ciężkim ataku"],
+      "context": ["znana astma", "dym, pył, zimno, wysiłek"],
+      "lay_phrases": ["astmatyk", "ma astmę", "świszczy", "nie ma inhalatora", "kaszle i się dusi"],
+      "distinguish_from": "Anafilaksja — z pokrzywką i obrzękiem. Odma prężna — po urazie klatki. Oparzenie dróg oddechowych — po pożarze.",
+      "red_flags": ["nie może mówić", "sinica", "wyczerpanie, senność", "cicha klatka (brak słyszalnego oddechu)"],
+      "related_nature": null
+    },
+    {
+      "id": "airway_burn_smoke",
+      "name_pl": "Oparzenie dróg oddechowych / zatrucie dymem",
+      "icd10": ["T27", "T59.8"],
+      "symptoms": ["ból gardła", "kaszel", "duszność"],
+      "signs": ["osmalenia twarzy, brwi, włosów w nosie", "sadza w ustach lub plwocinie", "chrypka, zmiana głosu", "świst wdechowy (stridor)"],
+      "context": ["pożar w zamkniętym pomieszczeniu lub pojeździe", "wybuch z ogniem"],
+      "lay_phrases": ["nawdychał się dymu", "był w płonącym pojeździe", "osmalona twarz", "chrypi", "kaszle czarnym", "sadza w nosie"],
+      "distinguish_from": "Atak astmy — bez narażenia na ogień i dym.",
+      "red_flags": ["chrypka lub stridor", "narastająca duszność", "obrzęk w obrębie ust"],
+      "related_nature": "burn"
+    },
+    {
+      "id": "carbon_monoxide",
+      "name_pl": "Zatrucie tlenkiem węgla",
+      "icd10": ["T58"],
+      "symptoms": ["ból głowy", "zawroty głowy", "nudności", "osłabienie"],
+      "signs": ["splątanie", "senność, utrata przytomności", "wymioty", "pulsoksymetr może pokazywać fałszywie prawidłową saturację"],
+      "context": ["zamknięte pomieszczenie lub pojazd", "agregat, piecyk, silnik, pożar", "kilka osób z podobnymi objawami jednocześnie"],
+      "lay_phrases": ["boli ich głowa wszystkich", "w schronie z agregatem", "piecyk w namiocie", "silnik chodził w środku", "kilku zasłabło naraz"],
+      "distinguish_from": "Uraz mózgu — po urazie, dotyczy jednej osoby. Hipoglikemia — jedna osoba, cukrzyca.",
+      "red_flags": ["utrata przytomności", "drgawki", "kilka osób z objawami — zagrożenie dla ratowników"],
+      "related_nature": null
+    },
+    {
+      "id": "crush_syndrome",
+      "name_pl": "Zespół zmiażdżenia",
+      "icd10": ["T79.5", "T79.6"],
+      "symptoms": ["ból kończyny", "drętwienie", "osłabienie"],
+      "signs": ["obrzęk, napięta skóra kończyny", "brak czucia lub ruchu", "ciemny mocz", "nagłe pogorszenie, zaburzenia rytmu serca po uwolnieniu"],
+      "context": ["długotrwały ucisk kończyny (gruz, pojazd) — zwykle ponad godzinę", "pogorszenie po uwolnieniu"],
+      "lay_phrases": ["długo był przygnieciony", "wyciągnęli go spod gruzu", "noga pod samochodem od rana", "po wyciągnięciu mu się pogorszyło"],
+      "distinguish_from": "Zwykłe złamanie — bez długotrwałego ucisku dużej masy.",
+      "red_flags": ["pogorszenie stanu po uwolnieniu", "nieregularne tętno", "ciemny mocz"],
+      "related_nature": "crush"
+    },
+    {
+      "id": "blast_injury",
+      "name_pl": "Uraz wybuchowy (fala uderzeniowa)",
+      "icd10": ["T70.8", "S27"],
+      "symptoms": ["szum lub dzwonienie w uszach", "niedosłuch", "ból uszu", "duszność", "ból brzucha"],
+      "signs": ["krwawienie z uszu", "kaszel z krwią", "objawy urazu mózgu", "obrażenia wewnętrzne przy niewielkich ranach zewnętrznych"],
+      "context": ["wybuch w pobliżu", "wybuch w zamkniętej przestrzeni (pojazd, budynek) — wyższe ryzyko"],
+      "lay_phrases": ["blisko wybuchu", "rzuciło nim", "fala uderzeniowa", "nie słyszy", "piszczy mu w uszach", "krew z ucha", "IED", "mina", "pocisk wybuchł obok"],
+      "distinguish_from": "Brak widocznych ran nie wyklucza ciężkich obrażeń wewnętrznych — wymaga obserwacji.",
+      "red_flags": ["duszność lub kaszel z krwią", "objawy urazu mózgu", "ból brzucha", "objawy wstrząsu bez widocznego krwawienia"],
+      "related_nature": "internal_organ"
+    },
+    {
+      "id": "seizure",
+      "name_pl": "Napad drgawkowy",
+      "icd10": ["R56", "G40"],
+      "symptoms": ["(przed napadem) dziwne odczucia, aura"],
+      "signs": ["utrata przytomności z sztywnieniem i rytmicznymi drgawkami", "ślinotok, przygryzienie języka", "mimowolne oddanie moczu", "po napadzie senność i splątanie"],
+      "context": ["padaczka", "uraz głowy", "hipoglikemia", "udar cieplny", "odstawienie alkoholu"],
+      "lay_phrases": ["dostał drgawek", "trzęsie nim", "atak padaczki", "piana z ust", "rzuca nim po ziemi", "epileptyk"],
+      "distinguish_from": "Drgawki mogą być objawem innego stanu — szukaj urazu głowy, przegrzania, cukrzycy.",
+      "red_flags": ["napad trwa ponad 5 minut", "kolejny napad bez odzyskania przytomności", "napad po urazie głowy", "uraz w czasie napadu", "nie odzyskuje przytomności"],
+      "related_nature": null
+    },
+    {
+      "id": "stroke",
+      "name_pl": "Udar mózgu",
+      "icd10": ["I63", "I64"],
+      "symptoms": ["nagłe osłabienie lub drętwienie jednej strony ciała", "nagłe zaburzenia mowy lub widzenia", "nagły silny ból głowy"],
+      "signs": ["opadający kącik ust", "nie unosi obu rąk jednakowo", "bełkotliwa mowa", "zaburzenia równowagi"],
+      "context": ["starszy wiek, nadciśnienie", "objawy pojawiają się nagle, bez urazu"],
+      "lay_phrases": ["opadła mu twarz", "krzywa buzia", "nie może ruszyć ręką", "bełkocze", "jedna strona nie działa", "nagle przestał mówić"],
+      "distinguish_from": "Hipoglikemia — podobne objawy, poprawa po cukrze. Uraz mózgu — po urazie głowy.",
+      "red_flags": ["każdy nagły objaw jednostronny — liczy się czas od początku objawów"],
+      "related_nature": null
+    },
+    {
+      "id": "heart_attack",
+      "name_pl": "Zawał serca / ostry zespół wieńcowy",
+      "icd10": ["I21"],
+      "symptoms": ["ucisk, ból lub pieczenie w klatce piersiowej", "ból promieniujący do ręki, szczęki, pleców", "duszność", "nudności", "lęk"],
+      "signs": ["bladość, zimny pot", "niepokój", "nieregularne tętno"],
+      "context": ["starszy wiek, choroby serca", "wysiłek lub stres", "bez urazu klatki"],
+      "lay_phrases": ["boli go w klatce", "ściska w piersiach", "boli lewa ręka", "ma chore serce", "zawał"],
+      "distinguish_from": "Odma — po urazie, duszność dominuje. Atak paniki — młoda osoba, bez czynników ryzyka, ale nie wykluczaj bez oceny.",
+      "red_flags": ["ból w klatce z bladością i potami", "utrata przytomności", "zatrzymanie krążenia"],
+      "related_nature": null
+    },
+    {
+      "id": "choking",
+      "name_pl": "Zadławienie (ciało obce w drogach oddechowych)",
+      "icd10": ["T17"],
+      "symptoms": ["nie może mówić ani oddychać", "trzyma się za gardło"],
+      "signs": ["nieskuteczny kaszel", "świst lub brak oddechu", "sinica", "utrata przytomności"],
+      "context": ["jedzenie", "nagły początek"],
+      "lay_phrases": ["zadławił się", "zakrztusił się", "coś mu stanęło w gardle", "nie może oddychać przy jedzeniu", "łapie się za gardło"],
+      "distinguish_from": "Anafilaksja — obrzęk i pokrzywka. Atak astmy — znana astma, świst.",
+      "red_flags": ["nieskuteczny kaszel", "sinica", "utrata przytomności"],
+      "related_nature": null
+    },
+    {
+      "id": "electrical_injury",
+      "name_pl": "Porażenie prądem",
+      "icd10": ["T75.4"],
+      "symptoms": ["ból w miejscu kontaktu", "mrowienie", "kołatanie serca"],
+      "signs": ["rany wlotowe i wylotowe (oparzenia punktowe)", "zaburzenia rytmu serca", "utrata przytomności", "zatrzymanie krążenia"],
+      "context": ["kontakt z instalacją lub przewodem", "piorun"],
+      "lay_phrases": ["porażony prądem", "kopnął go prąd", "dotknął kabla", "piorun", "trakcja"],
+      "distinguish_from": "Zwykłe oparzenie — bez kontaktu z prądem; małe zmiany na skórze nie wykluczają poważnych obrażeń wewnętrznych.",
+      "red_flags": ["nieregularne tętno", "utrata przytomności", "zatrzymanie krążenia", "źródło prądu nadal aktywne — zagrożenie dla ratownika"],
+      "related_nature": "burn"
+    },
+    {
+      "id": "acute_stress_reaction",
+      "name_pl": "Ostra reakcja na stres",
+      "icd10": ["F43.0"],
+      "symptoms": ["silny lęk", "kołatanie serca", "uczucie nierealności", "duszność bez przyczyny somatycznej"],
+      "signs": ["szybki oddech", "drżenie", "zastyganie lub chaotyczne zachowanie", "brak reakcji na polecenia", "płacz, krzyk"],
+      "context": ["udział w zdarzeniu masowym, ostrzale, wybuchu", "śmierć lub ranienie towarzysza"],
+      "lay_phrases": ["w szoku", "spanikował", "zamarł", "nie reaguje", "płacze", "hiperwentyluje", "trzęsie się ze strachu"],
+      "distinguish_from": "Rozpoznanie dopiero po wykluczeniu urazu: wstrząs, uraz mózgu, odma i hipoglikemia mogą wyglądać podobnie.",
+      "red_flags": ["prawidłowe objawy mogą maskować uraz — zawsze sprawdź MARCH", "zagrożenie dla siebie lub innych"],
+      "related_nature": null
+    }
+  ]
+}
