@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# BHL — pliki generowane
+data/medic.db*
+data/backups/
+data/vectorstore/
+models/
+logs/
+.venv/
+data/raw/
