@@ -123,8 +123,9 @@ MIGRATIONS = [
         label              TEXT,                      -- krótka etykieta, np. "mężczyzna ~60, niebieska kurtka"
         mechanism          TEXT,
         age                INTEGER,
-        injuries           TEXT NOT NULL DEFAULT '[]', -- JSON: [{region, nature, severity, note, cell_id, icd10}]
-        injury_tags        TEXT NOT NULL DEFAULT '[]', -- JSON: id rodzajów urazu + stanów (enum)
+        injuries           TEXT NOT NULL DEFAULT '[]', -- JSON: [{type, region, severity, note, nature, cell_id, icd10}]
+        injury_tags        TEXT NOT NULL DEFAULT '[]', -- JSON: wartości InjuryType (medic/constants.py)
+        conditions         TEXT NOT NULL DEFAULT '[]', -- JSON: id stanów nagłych (data/conditions.json)
         treatment_given    TEXT NOT NULL DEFAULT '[]', -- JSON: [{time, action, item_id, by}]
         -- register_patient: pola START i krwawienia
         can_walk           INTEGER CHECK (can_walk IN (0,1)),
@@ -136,15 +137,15 @@ MIGRATIONS = [
         bleeding_site      TEXT,                      -- id okolicy
         tourniquet_time    TEXT,
         -- register_patient: liczone przez kod (nie LLM)
-        triage_color       TEXT NOT NULL DEFAULT 'unknown'
-                           CHECK (triage_color IN ('red','yellow','green','black','unknown')),
+        triage_color       TEXT CHECK (triage_color IN ('RED','YELLOW','GREEN','BLACK')),  -- NULL = nieoceniony
+        triage_algorithm   TEXT,                      -- 'SALT' (medic/constants.py)
         triage_reason      TEXT,
         evac_priority      TEXT CHECK (evac_priority IN ('urgent','priority','routine','none')),
         required_role      TEXT,                      -- kompetencja z seed.json
         reassessed_at      TEXT,
         -- assign_specialists / allocate_supplies / warstwa ACP
         status             TEXT NOT NULL DEFAULT 'waiting'
-                           CHECK (status IN ('waiting','in_treatment','awaiting_evac','evacuated','deceased')),
+                           CHECK (status IN ('waiting','assigned','evacuated','deceased')),
         proposal           TEXT,                      -- JSON: propozycja czekająca na zgodę operatora
         assigned_staff_id  TEXT REFERENCES staff(id) ON DELETE SET NULL,
         allocated_supplies TEXT NOT NULL DEFAULT '[]', -- JSON: [{item_id, qty}]
@@ -153,13 +154,15 @@ MIGRATIONS = [
         created_at         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
         updated_at         TEXT NOT NULL DEFAULT (datetime('now','localtime'))
     );
-    INSERT INTO patients_new (id, label, mechanism, age, injuries, injury_tags, treatment_given,
+    INSERT INTO patients_new (id, label, mechanism, age, conditions, treatment_given,
                               tourniquet_time, triage_color, status, assigned_staff_id,
                               location, notes, created_at, updated_at)
-    SELECT id, display_name, mechanism, age, injuries, conditions, treatments, tourniquet_time,
-           CASE triage WHEN 'T1' THEN 'red' WHEN 'T2' THEN 'yellow' WHEN 'T3' THEN 'green'
-                       WHEN 'T4' THEN 'black' ELSE 'unknown' END,
-           status, assigned_staff_id, location, notes, created_at, updated_at
+    SELECT id, display_name, mechanism, age, conditions, treatments, tourniquet_time,
+           CASE triage WHEN 'T1' THEN 'RED' WHEN 'T2' THEN 'YELLOW' WHEN 'T3' THEN 'GREEN'
+                       WHEN 'T4' THEN 'BLACK' END,
+           CASE status WHEN 'in_treatment' THEN 'assigned' WHEN 'awaiting_evac' THEN 'assigned'
+                       ELSE status END,
+           assigned_staff_id, location, notes, created_at, updated_at
     FROM patients;
     DROP TABLE patients;
     ALTER TABLE patients_new RENAME TO patients;
@@ -362,7 +365,7 @@ def available_staff(con, competency: str | None = None):
 
 
 def add_patient(con, patient_id: str, actor: str = "agent", **fields) -> dict:
-    json_fields = {"injuries", "injury_tags", "treatment_given", "allocated_supplies", "proposal"}
+    json_fields = {"injuries", "injury_tags", "conditions", "treatment_given", "allocated_supplies", "proposal"}
     cols = ["id"] + list(fields)
     vals = [patient_id] + [
         json.dumps(v, ensure_ascii=False) if k in json_fields else v for k, v in fields.items()
@@ -387,7 +390,7 @@ def assign_patient(con, patient_id: str, staff_id: str, actor: str = "agent") ->
                         (old["assigned_staff_id"],))
         con.execute("UPDATE staff SET current_load = current_load + 1, "
                     "updated_at = datetime('now','localtime') WHERE id = ?", (staff_id,))
-        con.execute("UPDATE patients SET assigned_staff_id = ?, status = 'in_treatment', "
+        con.execute("UPDATE patients SET assigned_staff_id = ?, status = 'assigned', "
                     "updated_at = datetime('now','localtime') WHERE id = ?", (staff_id, patient_id))
         audit(con, actor, "patient.assign", {"patient": patient_id, "staff": staff_id})
 
@@ -398,8 +401,8 @@ def triage_board(con):
         """SELECT p.*, s.name AS staff_name FROM patients p
            LEFT JOIN staff s ON s.id = p.assigned_staff_id
            WHERE p.status NOT IN ('evacuated','deceased')
-           ORDER BY CASE p.triage_color WHEN 'red' THEN 1 WHEN 'yellow' THEN 2 WHEN 'green' THEN 3
-                                        WHEN 'unknown' THEN 4 ELSE 5 END,
+           ORDER BY CASE p.triage_color WHEN 'RED' THEN 0 WHEN 'YELLOW' THEN 1 WHEN 'GREEN' THEN 2
+                                        WHEN 'BLACK' THEN 3 ELSE 1 END,   -- nieocenieni zaraz po RED
                     p.created_at"""
     )]
 

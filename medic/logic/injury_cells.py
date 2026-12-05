@@ -237,6 +237,37 @@ def load_cells() -> dict[str, dict]:
     return {c["id"]: c for c in data}
 
 
+# InjuryType (medic/constants.py — słownik zespołu) → rodzaj w macierzy + domyślna okolica.
+# Dzięki temu LLM wybiera prosty typ ze słownika zespołu, a kod przypina go do komórki macierzy i ICD-10.
+INJURY_TYPE_TO_CELL: dict[str, tuple[str | None, str | None]] = {
+    "amputation":        ("amputation", None),
+    "gunshot_wound":     ("open_wound", None),
+    "penetrating_wound": ("open_wound", None),
+    "bleeding_wound":    ("open_wound", None),      # przy severe_bleeding → blood_vessel (card.py)
+    "open_fracture":     ("fracture", None),
+    "closed_fracture":   ("fracture", None),
+    "burn":              ("burn", None),
+    "head_injury":       ("internal_organ", "head"),
+    "chest_injury":      ("internal_organ", "chest"),
+    "abdominal_injury":  ("internal_organ", "abdomen_pelvis"),
+    "minor_wound":       ("superficial", None),
+    "sprain":            ("dislocation_sprain", None),
+    "other":             (None, None),
+}
+
+
+def nature_for_type(injury_type: str, region: str | None = None,
+                    severe_bleeding: bool = False) -> tuple[str | None, str | None]:
+    """InjuryType (+ okolica) → (nature, region) w macierzy."""
+    nature, default_region = INJURY_TYPE_TO_CELL.get(injury_type, (None, None))
+    region = region or default_region
+    if severe_bleeding and injury_type in ("bleeding_wound", "gunshot_wound", "penetrating_wound"):
+        nature = "blood_vessel"
+    if region == "head" and injury_type in ("head_injury",):
+        nature = "internal_organ"
+    return nature, region
+
+
 def get_cell(region: str | None, nature: str | None) -> dict | None:
     """Komórka macierzy dla pary okolica/rodzaj. Brak okolicy → komórka 'multiple'."""
     if not nature:

@@ -7,17 +7,19 @@ Dwie grupy:
      dla modelu językowego (tool_schema()). Opisy pól SĄ instrukcją dla LLM, piszcie je starannie.
 
 Karta pacjenta odpowiada tabeli "Podział odpowiedzialności":
-  - register_patient (LLM): raw_report, description, label, mechanism, injuries, injury_tags,
+  - register_patient (LLM): raw_report, description, label, mechanism, injuries, conditions,
     treatment_given, age, can_walk, breathing, resp_rate, perfusion, mental_status,
     severe_bleeding, bleeding_site, tourniquet_time
-  - register_patient (KOD, nie LLM): triage_color, triage_reason, evac_priority, required_role,
-    reassessed_at oraz cell_id / icd10 w każdym obrażeniu  → medic/logic/card.py
+  - register_patient (KOD, nie LLM): injury_tags (z typów obrażeń), triage_color (SALT),
+    triage_reason, evac_priority, required_role, reassessed_at
+    oraz nature / cell_id / icd10 w każdym obrażeniu  → medic/logic/card.py
   - deduplikacja: incident_id
   - assign_specialists / allocate_supplies: status, proposal
   - warstwa ACP po zgodzie: assigned_staff_id, allocated_supplies
 
-Enumy okolic, rodzajów urazu i stanów są generowane z data/injury_taxonomy.json
-i data/conditions.json — jedno źródło prawdy dla LLM, kodu i macierzy ICD-10.
+TriageColor, PatientStatus, InjuryType pochodzą z medic/constants.py (wspólne stałe zespołu).
+Enumy okolic, rodzajów w macierzy i stanów są generowane z data/injury_taxonomy.json
+i data/conditions.json. InjuryType → komórka macierzy: medic/logic/injury_cells.py.
 
 Zasada anty-halucynacyjna: każde pole, którego może nie być w opisie sytuacji,
 jest Optional z domyślnym None. Model ma zostawić null, a nie zgadywać.
@@ -31,6 +33,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from medic.constants import TRIAGE_ALGORITHM, InjuryType, PatientStatus, TriageColor
 from medic.logic import taxonomy as _tax
 
 # ---------------------------------------------------------------------------
@@ -39,18 +42,10 @@ from medic.logic import taxonomy as _tax
 Region = Enum("Region", {i: i for i in _tax.region_ids()}, type=str)
 Nature = Enum("Nature", {i: i for i in _tax.nature_ids()}, type=str)
 Severity = Enum("Severity", {i: i for i in _tax.severity_ids()}, type=str)
-InjuryTag = Enum("InjuryTag", {i: i for i in _tax.nature_ids() + _tax.condition_ids()}, type=str)
+ConditionId = Enum("ConditionId", {i: i for i in _tax.condition_ids()}, type=str)
 
-
-class TriageColor(str, Enum):
-    red = "red"          # T1 — natychmiast
-    yellow = "yellow"    # T2 — pilny
-    green = "green"      # T3 — lekki
-    black = "black"      # T4 — zgon / brak oddechu po udrożnieniu
-    unknown = "unknown"
-
-
-TRIAGE_PL = {"red": "czerwony", "yellow": "żółty", "green": "zielony", "black": "czarny", "unknown": "nieoceniony"}
+# TriageColor, PatientStatus, InjuryType — z medic/constants.py (wspólne stałe zespołu)
+TRIAGE_PL = {"RED": "czerwony", "YELLOW": "żółty", "GREEN": "zielony", "BLACK": "czarny", None: "nieoceniony"}
 
 
 class EvacPriority(str, Enum):
@@ -58,14 +53,6 @@ class EvacPriority(str, Enum):
     priority = "priority"
     routine = "routine"
     none = "none"
-
-
-class PatientStatus(str, Enum):
-    waiting = "waiting"              # oczekuje
-    in_treatment = "in_treatment"    # pod opieką personelu
-    awaiting_evac = "awaiting_evac"  # czeka na ewakuację
-    evacuated = "evacuated"
-    deceased = "deceased"
 
 
 class Perfusion(str, Enum):
@@ -84,10 +71,10 @@ class MentalStatus(str, Enum):
 # Elementy karty (kolumny JSON w tabeli patients)
 # ---------------------------------------------------------------------------
 class InjuryInput(BaseModel):
-    """Jedno obrażenie = jedna komórka macierzy (okolica × rodzaj). To wypełnia LLM."""
+    """Jedno obrażenie: typ ze słownika zespołu + okolica. To wypełnia LLM."""
     model_config = ConfigDict(use_enum_values=True)
 
-    nature: Nature = Field(..., description="Rodzaj urazu (lista RODZAJE URAZÓW)")
+    type: InjuryType = Field(..., description="Typ obrażenia ze słownika")
     region: Optional[Region] = Field(None, description="Okolica ciała (lista OKOLICE CIAŁA); null jeśli nie podano")
     severity: Optional[Severity] = Field(None, description="Stopień, tylko jeśli wynika z opisu")
     note: Optional[str] = Field(None, description="Szczegóły słowami z opisu, np. 'rana szarpana nad lewym okiem'")
@@ -95,6 +82,7 @@ class InjuryInput(BaseModel):
 
 class Injury(InjuryInput):
     """Obrażenie w karcie: to, co podał LLM + pola uzupełnione przez KOD (card.py)."""
+    nature: Optional[Nature] = None          # rodzaj w macierzy (kolumna)
     cell_id: Optional[str] = None            # np. "head:open_wound"
     icd10: list[str] = []                    # kategorie ICD-10, np. ["S01"]
 
@@ -111,7 +99,7 @@ class SupplyAllocation(BaseModel):
     qty: int = Field(1, ge=1)
 
 
-JSON_FIELDS = ("injuries", "injury_tags", "treatment_given", "allocated_supplies", "proposal")
+JSON_FIELDS = ("injuries", "injury_tags", "conditions", "treatment_given", "allocated_supplies", "proposal")
 BOOL_FIELDS = ("can_walk", "breathing", "severe_bleeding")
 
 
@@ -130,7 +118,8 @@ class Patient(BaseModel):
     mechanism: Optional[str] = None
     age: Optional[int] = None
     injuries: list[Injury] = []
-    injury_tags: list[InjuryTag] = []
+    injury_tags: list[InjuryType] = []
+    conditions: list[ConditionId] = []
     treatment_given: list[Treatment] = []
     can_walk: Optional[bool] = None
     breathing: Optional[bool] = None
@@ -141,13 +130,14 @@ class Patient(BaseModel):
     bleeding_site: Optional[Region] = None
     tourniquet_time: Optional[str] = None
     # register_patient (KOD)
-    triage_color: TriageColor = TriageColor.unknown
+    triage_color: Optional[TriageColor] = None      # None = jeszcze nieoceniony
+    triage_algorithm: Optional[str] = None
     triage_reason: Optional[str] = None
     evac_priority: Optional[EvacPriority] = None
     required_role: Optional[str] = None
     reassessed_at: Optional[str] = None
     # assign_specialists / allocate_supplies / ACP
-    status: PatientStatus = PatientStatus.waiting
+    status: PatientStatus = PatientStatus.WAITING
     proposal: Optional[dict] = None
     assigned_staff_id: Optional[str] = None
     allocated_supplies: list[SupplyAllocation] = []
@@ -164,8 +154,8 @@ class Patient(BaseModel):
     def icd10(self) -> list[str]:
         """Wszystkie kategorie ICD-10 pacjenta: z obrażeń (macierz) i ze stanów (conditions.json)."""
         codes = [c for inj in self.injuries for c in inj.icd10]
-        for tag in self.injury_tags:
-            cond = _tax.get_condition(tag)
+        for cid in self.conditions:
+            cond = _tax.get_condition(cid)
             if cond:
                 codes += cond.get("icd10", [])
         return list(dict.fromkeys(codes))
@@ -243,8 +233,9 @@ class RegisterPatientArgs(BaseModel):
     label: Optional[str] = Field(None, description="Krótka etykieta do rozpoznania osoby, np. 'mężczyzna ~60, niebieska kurtka'")
     age: Optional[int] = Field(None, description="Wiek w latach; przybliżony, jeśli podano np. 'około 60'")
     mechanism: Optional[str] = Field(None, description="Mechanizm urazu: wybuch, upadek, wypadek pojazdu, postrzał...")
-    injuries: list[InjuryInput] = Field(default_factory=list, description="Obrażenia z opisu: rodzaj + okolica")
-    injury_tags: list[InjuryTag] = Field(default_factory=list, description="Rozpoznane stany nagłe z listy STANY NAGŁE (np. hypothermia, hemorrhagic_shock), tylko jeśli objawy na to wskazują")
+    injuries: list[InjuryInput] = Field(default_factory=list, description="Obrażenia z opisu: typ + okolica, po jednym wpisie na każde obrażenie")
+    conditions: list[ConditionId] = Field(default_factory=list, description="Rozpoznane stany nagłe z listy STANY NAGŁE (np. hypothermia, hemorrhagic_shock), tylko jeśli objawy na to wskazują")
+    minor_injuries_only: Optional[bool] = Field(None, description="true tylko gdy wszystkie obrażenia są drobne (otarcia, małe skaleczenia, skręcenia, małe oparzenie); null jeśli nie wiadomo")
     treatment_given: list[str] = Field(default_factory=list, description="Pomoc już udzielona, np. 'założona staza', 'opatrunek'")
     can_walk: Optional[bool] = Field(None, description="Czy porusza się o własnych siłach")
     breathing: Optional[bool] = Field(None, description="Czy oddycha samodzielnie")
@@ -253,6 +244,7 @@ class RegisterPatientArgs(BaseModel):
     perfusion: Optional[Perfusion] = Field(None, description="ok = tętno na nadgarstku wyczuwalne lub nawrót kapilarny ≤ 2 s; poor = brak tętna na nadgarstku lub nawrót > 2 s")
     mental_status: Optional[MentalStatus] = Field(None, description="AVPU: A przytomny, V reaguje na głos i wykonuje polecenia, P tylko na ból, U nie reaguje")
     severe_bleeding: Optional[bool] = Field(None, description="Czy jest krwotok zagrażający życiu (tryska, kałuża, przesiąka)")
+    bleeding_controlled: Optional[bool] = Field(None, description="Czy krwotok został opanowany (staza, opatrunek uciskowy)")
     bleeding_site: Optional[Region] = Field(None, description="Okolica krwotoku")
     tourniquet_time: Optional[str] = Field(None, description="Godzina założenia stazy, jeśli podano")
     location: Optional[str] = Field(None, description="Gdzie jest poszkodowany")
@@ -265,7 +257,7 @@ class AllocateSuppliesArgs(BaseModel):
 
 
 class AssignSpecialistsArgs(BaseModel):
-    """Przypisz pacjentów do personelu: najpierw czerwoni, każdy do najmniej obciążonej osoby z kompetencją."""
+    """Przypisz pacjentów do personelu: najpierw RED, każdy do najmniej obciążonej osoby z kompetencją."""
     patient_ids: Optional[list[str]] = Field(None, description="Konkretni pacjenci; null = wszyscy bez opieki")
 
 
