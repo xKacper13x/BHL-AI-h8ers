@@ -23,6 +23,7 @@ import sqlite3
 import sys
 from contextlib import contextmanager
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -53,6 +54,7 @@ INACTIVE_STATUSES = {PatientStatus.EVACUATED.value, PatientStatus.DECEASED.value
 FALLBACK_ITEM = "I02"  # Opatrunek osobisty (izraelski) 6" — gdy zgłoszono uraz bez trafienia w regułę
 
 JUNCTIONAL_REGIONS = {"junctional", "neck"}
+LIMB_REGIONS = {"upper_limb", "lower_limb"}
 CRITICAL_CONDITIONS = {
     "hemorrhagic_shock",
     "tension_pneumothorax",
@@ -66,6 +68,7 @@ KNOWN_FLAGS = {
     "junctional_bleeding",
     "severe_bleeding",
     "airway_risk",
+    "respiratory_distress",
     "poor_perfusion",
     "spinal_immobilization",
 }
@@ -152,7 +155,7 @@ DEFAULT_RULES: list[dict[str, Any]] = [
     {
         "id": "airway",
         "source": "built-in/tccc-march-A",
-        "conditions": ["airway_burn_smoke", "choking", "anaphylaxis"],
+        "conditions": ["airway_burn_smoke", "anaphylaxis"],
         "flags": ["airway_risk"],
         "items": [
             {"item": "I04", "quantity": 1},  # Rurka nosowo-gardłowa NPA 28Fr
@@ -173,6 +176,15 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "conditions": ["tension_pneumothorax"],
         "items": [
             {"item": "I06", "quantity": 1},  # Igła do odbarczenia odmy 14G
+        ],
+    },
+    {
+        "id": "respiratory_monitoring",
+        "source": "built-in/tccc-march-R-spo2",
+        "conditions": ["tension_pneumothorax", "asthma_attack", "airway_burn_smoke"],
+        "flags": ["respiratory_distress"],
+        "items": [
+            {"item": "I14", "quantity": 1},  # Pulsoksymetr napalcowy (pomijany przy CO wg conditions.json)
         ],
     },
     {
@@ -236,7 +248,14 @@ DEFAULT_RULES: list[dict[str, Any]] = [
         "source": "built-in/tccc-march-H",
         "types": [InjuryType.AMPUTATION.value, InjuryType.ABDOMINAL_INJURY.value],
         "natures": ["cold_injury", "crush"],
-        "conditions": ["hypothermia", "frostbite", "hemorrhagic_shock", "crush_syndrome"],
+        "conditions": [
+            "hypothermia",
+            "frostbite",
+            "hemorrhagic_shock",
+            "crush_syndrome",
+            "traumatic_brain_injury",
+            "blast_injury",
+        ],
         "flags": ["severe_bleeding", "poor_perfusion"],
         "items": [
             {"item": "I09", "quantity": 1},  # Koc termiczny NRC
@@ -256,13 +275,47 @@ _vocab_checked = False
 _PL = str.maketrans("ąćęłńóśźż", "acelnoszz")
 
 
+# Wzorce rozpoznawania sprzętu z opisowych wpisów w patient.treatment_given (card.py zapisuje tr.action bez item_id)
+_TREATMENT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("I01", re.compile(r"\b(?:staz\w*|cat|tourniquet\w*|opask\w*\s+ucisk\w*)\b")),
+    ("I03", re.compile(r"\b(?:hemostat\w*|tamponad\w*|celox\w*|quikclot\w*)\b")),
+    ("I04", re.compile(r"\b(?:npa|nosowo[\s_-]*gardl\w*|rurk\w*\s+nosow\w*)\b")),
+    ("I05", re.compile(r"\b(?:wentylow\w*|okluzyjn\w*|chest[\s_-]*seal\w*)\b")),
+    ("I06", re.compile(r"\b(?:odbarcz\w*|igl\w*\s+14g)\b")),
+    ("I07", re.compile(r"\b(?:wkluci\w*|wenflon\w*|dostep\w*\s+dozyln\w*|kani\w*|iv)\b")),
+    ("I08", re.compile(r"\b(?:nacl|sol\w*\s+fizjolog\w*|kroplowk\w*|plyn\w*\s+dozyln\w*|wlew\w*)\b")),
+    ("I09", re.compile(r"\b(?:nrc|koc\w*(?:\s+termiczn\w*)?|foli\w*\s+(?:nrc|termiczn\w*|zycia))\b")),
+    ("I10", re.compile(r"\b(?:hydrozel\w*|zel\w*\s+na\s+oparz\w*)\b")),
+    ("I11", re.compile(r"\b(?:szyn\w*|unieruchomi\w*)\b")),
+    ("I14", re.compile(r"\b(?:pulsoksymetr\w*)\b")),
+    ("I15", re.compile(r"\b(?:nosz\w*)\b")),
+    (
+        "I02",
+        re.compile(
+            r"\b(?:izraelsk\w*|bandaz\w*|opatrun(?:ek|k\w*)(?!\s+(?:wentylow|okluzyjn|hemostat|hydrozel)))\b"
+        ),
+    ),
+]
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def _val(x: Any) -> str:
+    """Safely extract Enum .value or scalar string (Python 3.11+ str(Enum) safe)."""
+    if x is None:
+        return ""
+    return str(x.value if isinstance(x, Enum) else x)
+
+
+def _norm_pl(text: str) -> str:
+    """Lowercase, strip Polish diacritics, collapse whitespace."""
+    return re.sub(r"\s+", " ", (text or "").lower().translate(_PL)).strip()
+
+
 def _key(text: str) -> str:
     """Normalise an item id/name: lowercase, no diacritics, spaces/dashes/quotes -> underscore."""
-    cleaned = (text or "").lower().translate(_PL).strip()
-    return re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
+    return re.sub(r"[^a-z0-9]+", "_", _norm_pl(text)).strip("_")
 
 
 @contextmanager
@@ -343,12 +396,12 @@ def _patient_injury_types(patient: Patient) -> set[InjuryType]:
     for inj in patient.injuries:
         if inj.type:
             try:
-                found.add(InjuryType(str(inj.type)))
+                found.add(InjuryType(_val(inj.type)))
             except ValueError:
                 pass
     for tag in patient.injury_tags:
         try:
-            found.add(InjuryType(str(tag)))
+            found.add(InjuryType(_val(tag)))
         except ValueError:
             pass
     return found
@@ -357,13 +410,14 @@ def _patient_injury_types(patient: Patient) -> set[InjuryType]:
 def _effective_color(patient: Patient) -> tuple[TriageColor | None, str | None]:
     """
     Resolve constants.TriageColor for queue sorting, enforcing the SERIOUS_INJURIES safety net
-    from constants.py (serious injury cannot be treated as GREEN).
+    from constants.py (serious injury cannot be treated as GREEN) and aligning untriaged cards
+    with db.triage_board() / salt_triage.py.
     """
     raw = patient.triage_color
     color: TriageColor | None = None
     if raw is not None:
         try:
-            color = TriageColor(str(raw).upper())
+            color = TriageColor(_val(raw).upper())
         except ValueError:
             color = None
 
@@ -372,7 +426,7 @@ def _effective_color(patient: Patient) -> tuple[TriageColor | None, str | None]:
 
     inj_types = _patient_injury_types(patient)
     serious_hits = inj_types & SERIOUS_INJURIES
-    conds = {str(c) for c in patient.conditions}
+    conds = {_val(c) for c in patient.conditions if c}
 
     # Siatka bezpieczeństwa (constants.SERIOUS_INJURIES): poważne obrażenie nie może mieć GREEN
     if color is TriageColor.GREEN and serious_hits:
@@ -382,9 +436,18 @@ def _effective_color(patient: Patient) -> tuple[TriageColor | None, str | None]:
             f"[SAFETY NET] {patient.id}: podniesiono priorytet z GREEN do YELLOW (poważny uraz: {names})",
         )
 
-    # Nieoceniony (triage_color is None), ale ze stanem krytycznym / krwotokiem / poważnym urazem
+    # Nieoceniony (triage_color is None): ocena parametrów życiowych wg SALT + zgodność z db.triage_board()
     if color is None:
-        if patient.severe_bleeding is True or InjuryType.AMPUTATION in inj_types or (conds & CRITICAL_CONDITIONS):
+        vital_threat = (
+            patient.severe_bleeding is True
+            or patient.breathing is False
+            or _val(patient.mental_status) in ("P", "U")
+            or _val(patient.perfusion) == "poor"
+            or (patient.resp_rate is not None and patient.resp_rate > 30)
+            or InjuryType.AMPUTATION in inj_types
+            or bool(conds & CRITICAL_CONDITIONS)
+        )
+        if vital_threat:
             return (
                 TriageColor.RED,
                 f"[SAFETY NET] {patient.id}: brak pełnego triażu, ale stan zagrażający życiu -> RED",
@@ -395,19 +458,48 @@ def _effective_color(patient: Patient) -> tuple[TriageColor | None, str | None]:
                 TriageColor.YELLOW,
                 f"[SAFETY NET] {patient.id}: brak pełnego triażu, poważny uraz ({names}) -> YELLOW",
             )
+        if patient.injuries or patient.injury_tags or conds:
+            return (
+                TriageColor.YELLOW,
+                f"[SAFETY NET] {patient.id}: brak pełnego triażu -> YELLOW (zgodnie z triage_board)",
+            )
 
     return color, None
+
+
+def _field_tourniquet_count(patient: Patient) -> int:
+    """Count tourniquets already placed before supply allocation (tourniquet_time / treatment_given)."""
+    tourniquet_re = _TREATMENT_PATTERNS[0][1]
+    count = 0
+    for tr in patient.treatment_given:
+        if tr.item_id and _key(tr.item_id) in ("i01", "staza", "opaska_uciskowa", "staza_taktyczna", "staza_taktyczna_cat"):
+            count += 1
+        elif tr.action and tourniquet_re.search(_norm_pl(tr.action)):
+            count += 1
+    if count == 0 and patient.tourniquet_time:
+        count = 1
+    return count
+
+
+def _bleeding_controlled_or_tourniquet(patient: Patient) -> bool:
+    """True when a tourniquet was already placed or bleeding was marked controlled in SALT triage."""
+    reason_norm = _norm_pl(patient.triage_reason or "")
+    if "krwotok opanowany" in reason_norm:
+        return True
+    if "krwotok masywny nieopanowany" in reason_norm:
+        return False
+    return _field_tourniquet_count(patient) > 0
 
 
 def _signals(patient: Patient) -> tuple[set[str], set[str], set[str], set[str]]:
     """Extract (types, natures, conditions, flags) from structured Patient card."""
     types = {t.value for t in _patient_injury_types(patient)}
-    natures = {str(i.nature) for i in patient.injuries if i.nature}
-    conditions = {str(c) for c in patient.conditions}
+    natures = {_val(i.nature) for i in patient.injuries if i.nature}
+    conditions = {_val(c) for c in patient.conditions if c}
 
-    regions = {str(i.region) for i in patient.injuries if i.region}
+    regions = {_val(i.region) for i in patient.injuries if i.region}
     if patient.bleeding_site:
-        regions.add(str(patient.bleeding_site))
+        regions.add(_val(patient.bleeding_site))
 
     flags: set[str] = set()
     if patient.severe_bleeding is True:
@@ -416,36 +508,49 @@ def _signals(patient: Patient) -> tuple[set[str], set[str], set[str], set[str]]:
     # Rozróżnienie TCCC: okolica węzłowa (pachwina/pacha/szyja -> gaza hemostatyczna) vs kończyna (-> staza CAT)
     has_major_bleed = (
         patient.severe_bleeding is True
-        or InjuryType.AMPUTATION.value in types
-        or InjuryType.GUNSHOT_WOUND.value in types
+        or (InjuryType.AMPUTATION.value in types and patient.severe_bleeding is not False)
         or "blood_vessel" in natures
     )
     if has_major_bleed:
         bleed_regions = {
-            str(i.region)
+            _val(i.region)
             for i in patient.injuries
-            if i.region and (
-                str(i.type) in (InjuryType.AMPUTATION.value, InjuryType.GUNSHOT_WOUND.value, InjuryType.PENETRATING_WOUND.value, InjuryType.BLEEDING_WOUND.value)
-                or str(i.nature) == "blood_vessel"
+            if i.region
+            and (
+                _val(i.type)
+                in (
+                    InjuryType.AMPUTATION.value,
+                    InjuryType.GUNSHOT_WOUND.value,
+                    InjuryType.PENETRATING_WOUND.value,
+                    InjuryType.BLEEDING_WOUND.value,
+                    InjuryType.OPEN_FRACTURE.value,
+                )
+                or _val(i.nature) == "blood_vessel"
             )
         }
         if patient.bleeding_site:
-            bleed_regions.add(str(patient.bleeding_site))
+            bleed_regions.add(_val(patient.bleeding_site))
+        if not bleed_regions:
+            bleed_regions = {r for r in regions if r != "multiple"}
 
         if bleed_regions & JUNCTIONAL_REGIONS:
             flags.add("junctional_bleeding")
 
-        non_limb_only = bool(bleed_regions) and bleed_regions.issubset(
-            {"junctional", "neck", "chest", "abdomen_pelvis", "head"}
-        )
-        if not non_limb_only and not patient.tourniquet_time:
+        has_limb_bleed = bool(bleed_regions & LIMB_REGIONS) or not bleed_regions
+        if has_limb_bleed and not _bleeding_controlled_or_tourniquet(patient):
             flags.add("limb_tourniquet_needed")
 
-    if patient.breathing is False or patient.mental_status in ("P", "U"):
+    if patient.breathing is False or _val(patient.mental_status) in ("P", "U"):
         flags.add("airway_risk")
-    if patient.perfusion == "poor":
+    if (
+        patient.resp_rate is not None
+        and patient.resp_rate > 30
+        and "carbon_monoxide" not in conditions
+    ):
+        flags.add("respiratory_distress")
+    if _val(patient.perfusion) == "poor":
         flags.add("poor_perfusion")
-    if ("spine" in regions or "nerve" in natures) and patient.can_walk is False:
+    if ("spine" in regions or "nerve" in natures) and patient.can_walk is not True:
         flags.add("spinal_immobilization")
 
     return types, natures, conditions, flags
@@ -475,10 +580,37 @@ def infer_required_items(
             if ref and qty > 0:
                 needed[ref] = max(needed.get(ref, 0), qty)
 
-    if not needed and (patient.injuries or patient.injury_tags or patient.conditions):
+    # TCCC MARCH-M: krwawienie mimo założonej stazy ("krwotok masywny nieopanowany") -> druga staza obok pierwszej
+    if "limb_tourniquet_needed" in flags:
+        prior_tq = _field_tourniquet_count(patient)
+        if prior_tq > 0:
+            for ref in list(needed):
+                if _key(ref) in ("i01", "staza", "opaska_uciskowa", "staza_taktyczna", "staza_taktyczna_cat"):
+                    needed[ref] = max(needed[ref], prior_tq + 1)
+
+    # Fallback opatrunkowy wyłącznie dla urazów fizycznych bez dopasowanej reguły (nie dla samych conditions)
+    if not needed and (patient.injuries or patient.injury_tags):
         needed[FALLBACK_ITEM] = 1
 
     return needed
+
+
+def _match_treatment_items(action: str, by_ref: dict[str, InventoryItem]) -> list[str]:
+    """Resolve free-text treatment descriptions (from card.py / RegisterPatientArgs) to inventory IDs."""
+    direct = by_ref.get(_key(action))
+    if direct is not None:
+        return [direct.id]
+    norm = _norm_pl(action)
+    if not norm:
+        return []
+    matched: list[str] = []
+    for target_id, pattern in _TREATMENT_PATTERNS:
+        if pattern.search(norm):
+            item = by_ref.get(_key(target_id))
+            resolved = item.id if item else target_id
+            if resolved not in matched:
+                matched.append(resolved)
+    return matched
 
 
 def _already_supplied_counts(patient: Patient, by_ref: dict[str, InventoryItem]) -> dict[str, int]:
@@ -493,6 +625,13 @@ def _already_supplied_counts(patient: Patient, by_ref: dict[str, InventoryItem])
             item = by_ref.get(_key(tr.item_id))
             key_id = item.id if item else tr.item_id
             have[key_id] = have.get(key_id, 0) + 1
+        elif tr.action:
+            for key_id in _match_treatment_items(tr.action, by_ref):
+                have[key_id] = have.get(key_id, 0) + 1
+    if patient.tourniquet_time and have.get("I01", 0) == 0:
+        tourniquet_item = by_ref.get("i01")
+        key_id = tourniquet_item.id if tourniquet_item else "I01"
+        have[key_id] = have.get(key_id, 0) + 1
     return have
 
 
@@ -513,7 +652,7 @@ def _plan(con: sqlite3.Connection, patient_ids: list[str] | None) -> dict[str, A
     for p in _db.list_patients(con, active_only=True):
         if patient_ids is not None and p.id not in patient_ids:
             continue
-        if p.status in INACTIVE_STATUSES:
+        if _val(p.status) in INACTIVE_STATUSES:
             continue
         color, safety_warn = _effective_color(p)
         if color is TriageColor.BLACK:
@@ -536,10 +675,13 @@ def _plan(con: sqlite3.Connection, patient_ids: list[str] | None) -> dict[str, A
     unknown_refs: set[str] = set()
 
     for p, color in queue:
-        already_have = _already_supplied_counts(p, by_ref)
         raw_reqs = infer_required_items(p, rules)
+        if not raw_reqs:
+            continue
 
-        # Jeśli pacjent był już w pełni zaopatrzony i po przeliczeniu nic nowego nie potrzebuje — pomiń
+        already_have = _already_supplied_counts(p, by_ref)
+
+        # Jeśli pacjent był już w pełni zaopatrzony (w magazynie lub w terenie) i nic nowego nie potrzebuje — pomiń
         net_reqs: list[tuple[InventoryItem, int]] = []
         for ref, qty in raw_reqs.items():
             item = by_ref.get(_key(ref))
@@ -550,7 +692,7 @@ def _plan(con: sqlite3.Connection, patient_ids: list[str] | None) -> dict[str, A
             if rem_needed > 0:
                 net_reqs.append((item, rem_needed))
 
-        if not net_reqs and p.allocated_supplies:
+        if not net_reqs and (p.allocated_supplies or already_have):
             continue
 
         granted: list[dict[str, Any]] = []
@@ -604,20 +746,52 @@ def _plan(con: sqlite3.Connection, patient_ids: list[str] | None) -> dict[str, A
     }
 
 
-def _save_proposals(con: sqlite3.Connection, plan: dict[str, Any], actor: str) -> None:
+def _save_proposals(
+    con: sqlite3.Connection,
+    plan: dict[str, Any],
+    actor: str,
+    patient_ids: list[str] | None = None,
+) -> None:
     """Store the plan in patients.proposal['supplies'] (merged with specialists' proposal)."""
+    granted_by_pid = {
+        a["patient_id"]: [
+            SupplyAllocation(item_id=g["item_id"], qty=g["qty"]).model_dump()
+            for g in a["granted"]
+        ]
+        for a in plan["allocations"]
+    }
     with con:
-        for a in plan["allocations"]:
-            row = con.execute("SELECT proposal FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
-            prop = json.loads(row["proposal"]) if row and row["proposal"] else {}
-            prop["supplies"] = [
-                SupplyAllocation(item_id=g["item_id"], qty=g["qty"]).model_dump()
-                for g in a["granted"]
-            ]
+        if patient_ids is None:
+            rows = con.execute("SELECT id, proposal FROM patients WHERE proposal IS NOT NULL").fetchall()
+        else:
+            target_ids = sorted(set(patient_ids) | set(granted_by_pid))
+            rows = (
+                con.execute(
+                    f"SELECT id, proposal FROM patients WHERE id IN ({','.join('?' * len(target_ids))})",
+                    target_ids,
+                ).fetchall()
+                if target_ids
+                else []
+            )
+
+        existing_props = {r["id"]: r["proposal"] for r in rows}
+        for pid in set(existing_props) | set(granted_by_pid):
+            raw_prop = existing_props.get(pid)
+            prop = json.loads(raw_prop) if raw_prop else {}
+            new_supplies = granted_by_pid.get(pid)
+            if new_supplies:
+                prop["supplies"] = new_supplies
+            elif "supplies" in prop:
+                prop.pop("supplies", None)
+            else:
+                continue
+
+            prop_json = json.dumps(prop, ensure_ascii=False) if prop else None
             con.execute(
                 "UPDATE patients SET proposal = ?, updated_at = datetime('now','localtime') WHERE id = ?",
-                (json.dumps(prop, ensure_ascii=False), a["patient_id"]),
+                (prop_json, pid),
             )
+
         _db.audit(
             con,
             actor,
@@ -663,8 +837,9 @@ def apply_allocation(
 ) -> str | None:
     """Write an approved plan: backup -> one transaction (inventory, cards, audit). Returns backup path.
     Raises ValueError (and rolls back everything) if stock changed since the plan was made."""
+    has_grants = any(a.get("granted") for a in plan.get("allocations", []))
     with _connection(con) as c:
-        backup = _backup_before_write(c)
+        backup = _backup_before_write(c) if has_grants else None
         with c:  # single atomic transaction
             for a in plan["allocations"]:
                 row = c.execute(
@@ -737,7 +912,7 @@ def allocate_supplies(
         plan = _plan(c, patient_ids)
         result: dict[str, Any] = {"dry_run": dry_run, "backup_path": None, **plan}
         if dry_run:
-            _save_proposals(c, plan, actor)
+            _save_proposals(c, plan, actor, patient_ids=patient_ids)
         else:
             result["backup_path"] = apply_allocation(plan, c, actor="operator" if actor == "agent" else actor)
         return result
