@@ -32,7 +32,6 @@ from medic.db.models import tool_schema
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
-from medic.tools import register_patient as _register_patient_mod
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
@@ -60,7 +59,7 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # 1. Narzędzia NAME / ARGS / run(args, con)
 # =============================================================================
 
-_MODULES = [_register_patient_mod, _assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod]
+_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
