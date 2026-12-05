@@ -110,6 +110,7 @@ def build_card(args: RegisterPatientArgs, patient_id: str, *,
     # 4. SALT na połączonych danych
     vitals = {f: merged[f] for f in VITAL_FIELDS}
     vitals["injury_types"] = tags
+    vitals["has_conditions"] = bool(args.conditions)
     tri = salt_triage(vitals)
     color = tri["color"]
     reason = list(tri["path"])
@@ -148,6 +149,7 @@ def build_card(args: RegisterPatientArgs, patient_id: str, *,
     base.update(merged)
     base.update(
         id=patient_id,
+        name=args.name or base.get("name"),
         raw_report=raw_report,
         injuries=[i.model_dump() for i in injuries], injury_tags=tags, conditions=conditions,
         treatment_given=treatments,

@@ -140,6 +140,40 @@ MIGRATIONS = [
     CREATE INDEX idx_icd10_category ON icd10(category);
     CREATE INDEX idx_icd10_region_nature ON icd10(region, nature);
     """,
+    # v2: role personelu i ich możliwości (data/roles.json) + samopomoc i działania w komórkach macierzy
+    """
+    CREATE TABLE roles (
+        id                    TEXT PRIMARY KEY,        -- np. chirurg, ratownik
+        name_pl               TEXT NOT NULL,
+        rank                  INTEGER NOT NULL,        -- poziom kwalifikacji (wyżej = bardziej wykwalifikowany)
+        preferred_for         TEXT NOT NULL DEFAULT '[]',  -- JSON: rodzaje urazów, do których rola jest 1. wyborem
+        default_competencies  TEXT NOT NULL DEFAULT '[]',
+        note                  TEXT
+    );
+    CREATE TABLE role_capability (
+        role_id       TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+        kind          TEXT NOT NULL CHECK (kind IN ('nature','condition')),
+        target        TEXT NOT NULL,                   -- id rodzaju urazu albo stanu nagłego
+        max_severity  TEXT,                            -- dla rodzaju urazu: do jakiego stopnia
+        PRIMARY KEY (role_id, kind, target)
+    );
+    ALTER TABLE staff ADD COLUMN role_id TEXT REFERENCES roles(id);
+
+    -- kto co może: personel × możliwości jego roli
+    CREATE VIEW staff_capability AS
+        SELECT s.id AS staff_id, s.name, s.role_id, rc.kind, rc.target, rc.max_severity
+        FROM staff s JOIN role_capability rc ON rc.role_id = s.role_id;
+
+    ALTER TABLE injury_cell ADD COLUMN self_care_level TEXT;          -- self / bridge / none
+    ALTER TABLE injury_cell ADD COLUMN self_care_max_severity TEXT;   -- do jakiego stopnia "self"
+    ALTER TABLE injury_cell ADD COLUMN self_care_actions TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE injury_cell ADD COLUMN specialist_actions TEXT NOT NULL DEFAULT '[]';
+    """,
+    # v3: imię i nazwisko pacjenta — personel wyszukuje pacjentów po nazwisku, nie po ID
+    """
+    ALTER TABLE patients ADD COLUMN name TEXT;
+    CREATE INDEX idx_patients_name ON patients(name);
+    """,
 ]
 
 
@@ -183,13 +217,16 @@ def seed(con: sqlite3.Connection, path: Path = SEED_PATH) -> None:
         for s in data.get("staff", []):
             con.execute(
                 """INSERT OR IGNORE INTO staff
-                   (id, name, role, competencies, current_load, max_load, fatigue, on_duty)
-                   VALUES (?,?,?,?,?,?,?,?)""",
+                   (id, name, role, competencies, current_load, max_load, fatigue, on_duty, role_id)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
                 (s["id"], s["name"], s["role"],
                  json.dumps(s.get("competencies", []), ensure_ascii=False),
                  s.get("current_load", 0), s.get("max_load", 3),
-                 s.get("fatigue", 0), s.get("on_duty", 1)),
+                 s.get("fatigue", 0), s.get("on_duty", 1), s.get("role_id")),
             )
+            if s.get("role_id"):     # baza sprzed v2: dopisz rolę istniejącym osobom
+                con.execute("UPDATE staff SET role_id = ? WHERE id = ? AND role_id IS NULL",
+                            (s["role_id"], s["id"]))
         for it in data.get("inventory", []):
             con.execute(
                 """INSERT OR IGNORE INTO inventory
@@ -227,7 +264,8 @@ def seed_icd10(con: sqlite3.Connection, path: Path = ICD10_CSV) -> int:
 
 
 CELLS_JSON = DATA_DIR / "injury_cells.json"
-CELL_JSON_COLS = ("signs", "lay_phrases", "icd10_categories", "red_flags", "related_conditions")
+CELL_JSON_COLS = ("signs", "lay_phrases", "icd10_categories", "red_flags", "related_conditions",
+                  "self_care_actions", "specialist_actions")
 
 
 def seed_cells(con: sqlite3.Connection, path: Path = CELLS_JSON) -> int:
@@ -236,7 +274,8 @@ def seed_cells(con: sqlite3.Connection, path: Path = CELLS_JSON) -> int:
     if not path.exists():
         return 0
     cells = json.loads(path.read_text(encoding="utf-8"))
-    cols = ["id", "region", "nature", "name_pl", *CELL_JSON_COLS, "default_severity", "required_competency"]
+    cols = ["id", "region", "nature", "name_pl", *CELL_JSON_COLS, "default_severity", "required_competency",
+            "self_care_level", "self_care_max_severity"]
     with con:
         con.execute("DELETE FROM injury_cell")
         con.executemany(
@@ -244,6 +283,36 @@ def seed_cells(con: sqlite3.Connection, path: Path = CELLS_JSON) -> int:
             [[json.dumps(c[k], ensure_ascii=False) if k in CELL_JSON_COLS else c.get(k) for k in cols]
              for c in cells])
     return len(cells)
+
+
+ROLES_JSON = DATA_DIR / "roles.json"
+CONDITIONS_JSON = DATA_DIR / "conditions.json"
+
+
+def seed_roles(con: sqlite3.Connection, path: Path = ROLES_JSON) -> int:
+    """Wgrywa role i ich możliwości z data/roles.json (zawsze odświeża — plik jest źródłem prawdy).
+    "conditions": "*" = wszystkie stany z data/conditions.json."""
+    if not path.exists():
+        return 0
+    roles = json.loads(path.read_text(encoding="utf-8"))["roles"]
+    all_conditions = ([c["id"] for c in json.loads(CONDITIONS_JSON.read_text(encoding="utf-8"))["conditions"]]
+                      if CONDITIONS_JSON.exists() else [])
+    with con:
+        con.execute("DELETE FROM role_capability")
+        for r in roles:
+            con.execute(
+                "INSERT INTO roles (id, name_pl, rank, preferred_for, default_competencies, note) VALUES (?,?,?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET name_pl=excluded.name_pl, rank=excluded.rank, "
+                "preferred_for=excluded.preferred_for, default_competencies=excluded.default_competencies, "
+                "note=excluded.note",
+                (r["id"], r["name_pl"], r["rank"], json.dumps(r.get("preferred_for", []), ensure_ascii=False),
+                 json.dumps(r.get("default_competencies", []), ensure_ascii=False), r.get("note")))
+            for nature, sev in r.get("natures", {}).items():
+                con.execute("INSERT INTO role_capability VALUES (?, 'nature', ?, ?)", (r["id"], nature, sev))
+            conds = all_conditions if r.get("conditions") == "*" else r.get("conditions", [])
+            for cid in conds:
+                con.execute("INSERT INTO role_capability VALUES (?, 'condition', ?, NULL)", (r["id"], cid))
+    return len(roles)
 
 
 def connect(path: Path = DB_PATH, do_seed: bool = True) -> sqlite3.Connection:
@@ -255,6 +324,7 @@ def connect(path: Path = DB_PATH, do_seed: bool = True) -> sqlite3.Connection:
     con.execute("PRAGMA busy_timeout = 5000")
     migrate(con)
     if do_seed:
+        seed_roles(con)
         seed(con)
         seed_icd10(con)
         seed_cells(con)
@@ -440,6 +510,68 @@ def icd_for_cell(con, region: str, nature: str) -> list[dict]:
         "SELECT code, name_pl FROM icd10 WHERE region = ? AND nature = ? ORDER BY code", (region, nature))]
 
 
+def _norm(text: str | None) -> str:
+    """Do porównań: małe litery, bez polskich znaków ('Łukasz Wójcik' → 'lukasz wojcik')."""
+    import unicodedata
+    t = (text or "").lower().replace("ł", "l")
+    t = "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+    return " ".join(t.replace(",", " ").split())
+
+
+def find_patients(con, query: str, active_only: bool = False) -> list:
+    """Wyszukuje pacjentów po imieniu i nazwisku (główny sposób), etykiecie albo ID.
+    Bez względu na wielkość liter i polskie znaki; wystarczy nazwisko albo jego początek
+    ("kowal" → Kowalski), kolejność słów dowolna. Zwraca listę Patient od najlepszego dopasowania."""
+    import re
+    from medic.db.models import Patient
+    q = _norm(query)
+    if not q:
+        return []
+    m = re.fullmatch(r"(?:p-?)?0*(\d+)", q)          # "P-0004", "p4", "4"
+    if m:
+        row = con.execute("SELECT * FROM patients WHERE id = ?", (f"P-{int(m.group(1)):04d}",)).fetchone()
+        if row:
+            return [Patient.from_row(row)]
+    tokens = q.split()
+    scored = []
+    for row in con.execute("SELECT * FROM patients"):
+        if active_only and row["status"] in ("evacuated", "deceased"):
+            continue
+        name, label = _norm(row["name"]), _norm(row["label"])
+        name_words, label_words = name.split(), label.split()
+        if name == q:
+            score = 0                                              # dokładne imię i nazwisko
+        elif all(any(w == t for w in name_words) for t in tokens):
+            score = 1                                              # całe słowa z imienia/nazwiska
+        elif all(any(w.startswith(t) for w in name_words) for t in tokens):
+            score = 2                                              # początki słów ("kowal")
+        elif all(t in label for t in tokens) or all(any(w.startswith(t) for w in label_words) for t in tokens):
+            score = 3                                              # etykieta ("niebieska kurtka")
+        else:
+            continue
+        active = 0 if row["status"] not in ("evacuated", "deceased") else 1
+        scored.append((score, active, row["created_at"] or "", row))
+    best = [Patient.from_row(r[3]) for r in sorted(scored, key=lambda x: x[:3])]
+    if best:
+        top = min(x[0] for x in scored)                            # tylko najlepsza klasa dopasowań
+        best = [Patient.from_row(r[3]) for r in sorted(scored, key=lambda x: x[:3]) if r[0] == top]
+    return best
+
+
+def resolve_patient(con, query: str):
+    """(pacjent, kandydaci): pacjent jest jednoznaczny albo None; przy wielu dopasowaniach — lista do wyboru."""
+    found = find_patients(con, query)
+    active = [p for p in found if p.status not in ("evacuated", "deceased")]
+    pool = active or found
+    return (pool[0] if len(pool) == 1 else None), pool
+
+
+def patient_display(p) -> str:
+    """Jak przedstawiać pacjenta ludziom: imię i nazwisko (albo etykieta), potem ID."""
+    who = p.name or p.label or "nieznany"
+    return f"{who} ({p.id})"
+
+
 def next_patient_id(con) -> str:
     n = con.execute("SELECT COUNT(*) FROM patients").fetchone()[0] + 1
     return f"P-{n:04d}"
@@ -468,8 +600,9 @@ def cli() -> None:
     n_icd = con.execute("SELECT COUNT(*) FROM icd10").fetchone()[0]
     n_inj = con.execute("SELECT COUNT(*) FROM icd10 WHERE region IS NOT NULL").fetchone()[0]
     n_cells = con.execute("SELECT COUNT(*) FROM injury_cell").fetchone()[0]
+    n_roles = con.execute("SELECT COUNT(*) FROM roles").fetchone()[0]
     print(f"Baza: {DB_PATH.name} | schemat v{v} | personel: {n_staff} | magazyn: {n_inv} "
-          f"| ICD-10: {n_icd} (urazy w macierzy: {n_inj}) | komórki macierzy: {n_cells}")
+          f"| ICD-10: {n_icd} (urazy w macierzy: {n_inj}) | komórki macierzy: {n_cells} | role: {n_roles}")
     if n_icd == 0:
         print("  (brak słownika ICD-10 — uruchom raz: python scripts/import_icd10_pl.py)")
     for it in low_stock(con):

@@ -41,6 +41,24 @@ class InjuryType(str, Enum):
     OTHER = "other"
 
 
+# Polskie nazwy typów obrażeń do tekstu dla operatora (wartości enuma zostają jako identyfikatory w kodzie i bazie)
+INJURY_TYPE_PL = {
+    "amputation": "amputacja urazowa",
+    "gunshot_wound": "rana postrzałowa",
+    "penetrating_wound": "rana kłuta / odłamkowa",
+    "bleeding_wound": "rana krwawiąca",
+    "open_fracture": "złamanie otwarte",
+    "closed_fracture": "złamanie zamknięte",
+    "burn": "oparzenie",
+    "head_injury": "uraz głowy",
+    "chest_injury": "uraz klatki piersiowej",
+    "abdominal_injury": "uraz brzucha",
+    "minor_wound": "drobna rana (otarcie, skaleczenie)",
+    "sprain": "stłuczenie / skręcenie",
+    "other": "inne",
+}
+
+
 # Obrażenia, które NIGDY nie są małe - ranny z takim urazem nie może dostać
 # zielonego, nawet jeśli LLM uzna inaczej. Siatka bezpieczeństwa w kodzie.
 # Oparzenia celowo pominięte: małe oparzenie bywa drobne, ocenia minor_injuries_only.

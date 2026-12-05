@@ -232,3 +232,5 @@ models/
 logs/
 .venv/
 data/raw/
+data/qr/
+vendor/

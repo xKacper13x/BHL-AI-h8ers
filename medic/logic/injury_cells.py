@@ -43,15 +43,17 @@ SPECIAL_ICD = {   # wyjątki od schematu
     ("head", "burn"): ["T20"], ("neck", "burn"): ["T20"], ("chest", "burn"): ["T21"],
     ("abdomen_pelvis", "burn"): ["T21"], ("upper_limb", "burn"): ["T22", "T23"],
     ("lower_limb", "burn"): ["T24", "T25"], ("multiple", "burn"): ["T29", "T31"],
-    ("head", "cold_injury"): ["T33.0", "T33.1", "T34.0"], ("upper_limb", "cold_injury"): ["T33.4", "T33.5", "T34.5"],
-    ("lower_limb", "cold_injury"): ["T33.8", "T34.8"], ("multiple", "cold_injury"): ["T68", "T35"],
+    ("head", "cold_injury"): ["T33.0", "T34.0"],
+    ("upper_limb", "cold_injury"): ["T33.4", "T33.5", "T34.4", "T34.5"],
+    ("lower_limb", "cold_injury"): ["T33.6", "T33.7", "T33.8", "T34.6", "T34.7", "T34.8"],
+    ("multiple", "cold_injury"): ["T68", "T69", "T35"],
     ("multiple", "superficial"): ["T00"], ("multiple", "open_wound"): ["T01"], ("multiple", "fracture"): ["T02"],
     ("multiple", "crush"): ["T04"], ("multiple", "amputation"): ["T05"],
 }
 
 # Które rodzaje mają sens w której okolicy
 ALLOWED = {
-    "head": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "nerve", "crush", "burn", "cold_injury"],
+    "head": ["superficial", "open_wound", "fracture", "dislocation_sprain", "internal_organ", "blood_vessel", "nerve", "crush", "burn", "cold_injury"],
     "neck": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "crush", "burn"],
     "chest": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "crush", "burn"],
     "abdomen_pelvis": ["superficial", "open_wound", "fracture", "internal_organ", "blood_vessel", "crush", "burn"],
@@ -78,6 +80,82 @@ DEFAULTS = {
     "burn": ("umiarkowany", "burn_care"), "cold_injury": ("umiarkowany", "tccc"),
 }
 
+
+# --- Samopomoc (co pacjent zrobi sam w kolejce) i działania specjalisty -------
+# self_care_level:  "self"   — pacjent poradzi sobie sam (do self_care_max_severity włącznie),
+#                   "bridge" — pacjent / osoba obok robi pierwsze kroki do czasu przejęcia przez personel,
+#                   "none"   — tylko nie ruszać się, obserwować, wołać personel.
+# Bez leków i dawek — wyłącznie pierwsza pomoc. Do weryfikacji przez osobę z wykształceniem medycznym.
+SELF_CARE = {
+    "superficial": ("self", "umiarkowany", [
+        "Przemyj ranę czystą wodą.", "Załóż czysty opatrunek lub plaster.",
+        "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."]),
+    "open_wound": ("self", "lekki", [
+        "Uciskaj ranę czystym opatrunkiem lub materiałem, aż przestanie krwawić.",
+        "Nie usuwaj ciał obcych wbitych w ranę.", "Gdy krwawienie ustanie — załóż opatrunek i nie zdejmuj go."]),
+    "fracture": ("bridge", None, [
+        "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+        "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+        "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."]),
+    "dislocation_sprain": ("self", "lekki", [
+        "Odciąż staw — nie chodź na skręconej nodze.", "Przykładaj coś zimnego przez materiał, 10–15 minut co godzinę.",
+        "Trzymaj kończynę uniesioną.", "Nie nastawiaj zwichniętego stawu samodzielnie."]),
+    "nerve": ("none", None, [
+        "Nie ruszaj się, szczególnie przy bólu pleców lub karku.",
+        "Mów personelowi o każdej zmianie czucia lub ruchu."]),
+    "blood_vessel": ("bridge", None, [
+        "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+        "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+        "Połóż się i wołaj personel."]),
+    "internal_organ": ("none", None, [
+        "Połóż się w pozycji, w której najłatwiej oddychać, i nie wstawaj.",
+        "Nie jedz i nie pij.", "Natychmiast mów o duszności, wymiotach, senności lub narastającym bólu."]),
+    "crush": ("none", None, [
+        "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+        "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."]),
+    "amputation": ("bridge", None, [
+        "Uciskaj kikut lub załóż stazę wysoko i mocno, zapamiętaj godzinę.",
+        "Połóż się i wołaj personel.", "Odciętą część zawiń w czysty, wilgotny materiał."]),
+    "burn": ("self", "lekki", [
+        "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+        "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+        "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."]),
+    "cold_injury": ("self", "lekki", [
+        "Przejdź do ciepłego, osłoniętego miejsca, zdejmij mokre ubranie.",
+        "Ogrzewaj odmrożone miejsce ciepłem ciała (np. dłonie pod pachami).",
+        "Nie pocieraj, nie ogrzewaj przy ogniu ani gorącą wodą."]),
+}
+
+SPECIALIST_ACTIONS = {
+    "superficial": ["Oczyść i opatrz ranę.", "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."],
+    "open_wound": ["Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+                   "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.", "Zabezpiecz ranę opatrunkiem."],
+    "fracture": ["Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+                 "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+                 "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."],
+    "dislocation_sprain": ["Unieruchom staw, oceń krążenie obwodowe.", "Nie nastawiaj w terenie bez wskazań."],
+    "nerve": ["Stabilizacja kręgosłupa przy podejrzeniu urazu rdzenia.",
+              "Oceń i zapisz poziom zaburzeń czucia i ruchu.", "Monitoruj oddech (uraz szyjny)."],
+    "blood_vessel": ["Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+                     "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+                     "Oceń wstrząs, zapobiegaj hipotermii."],
+    "internal_organ": ["Drożność dróg oddechowych i natlenienie, monitoruj AVPU i SpO₂.",
+                       "Klatka: opatrunek wentylowy na ranę, obserwuj odmę prężną (odbarczenie — kompetencja chest_decompression).",
+                       "Głowa: unieś głowę, unikaj spadku ciśnienia i niedotlenienia, obserwuj źrenice.",
+                       "Brzuch: nie odprowadzaj wytrzewionych narządów, wilgotny opatrunek. Priorytet ewakuacji."],
+    "crush": ["Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+              "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."],
+    "amputation": ["Natychmiast staza wysoko i mocno, zapisz godzinę.",
+                   "Opatrunek na kikut, zabezpiecz odciętą część (wilgotno, chłodno, nie zamrażać).",
+                   "Oceń wstrząs, zapobiegaj hipotermii, priorytet ewakuacji."],
+    "burn": ["Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+             "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+             "Suchy jałowy opatrunek, zapobiegaj hipotermii."],
+    "cold_injury": ["Hipotermia: izolacja od podłoża, usuń mokrą odzież, ogrzewanie bierne i czynne tułowia.",
+                    "Odmrożenie: nie ogrzewaj, jeśli możliwe ponowne zamarznięcie; nie pocieraj.",
+                    "Postępuj delikatnie z wychłodzonym pacjentem."],
+}
+
 # --- Opisy specyficzne dla okolicy (najważniejsze komórki) ------------------
 OVERRIDES = {
     "head:open_wound": {
@@ -85,7 +163,10 @@ OVERRIDES = {
         "signs": ["krwawiąca rana skóry głowy — skóra głowy krwawi obficie nawet przy małej ranie", "rozcięcie, rana szarpana czoła, łuku brwiowego, owłosionej skóry"],
         "lay_phrases": ["krwawiąca głowa", "krew z głowy", "krew na twarzy", "rozcięta głowa", "rozbita głowa", "rozcięte czoło", "rana na głowie"],
         "red_flags": ["utrata przytomności, wymioty, splątanie → podejrzewaj uraz mózgu (head:internal_organ)", "wgłobienie kości, widoczna tkanka mózgowa", "wyciek płynu z nosa lub uszu"],
-        "related_conditions": ["traumatic_brain_injury"]},
+        "related_conditions": ["traumatic_brain_injury"],
+        "self_care_actions": ["Uciskaj ranę czystym opatrunkiem — rany głowy krwawią obficie, ale zwykle ustępują po ucisku.",
+                              "Siedź, nie kładź się płasko, nie zasypiaj sam bez obserwacji.",
+                              "Natychmiast zgłoś wymioty, senność, zaburzenia widzenia lub silny ból głowy."]},
     "head:internal_organ": {
         "name_pl": "Uraz mózgu (wewnątrzczaszkowy)",
         "signs": ["utrata przytomności", "splątanie, powtarzanie pytań", "wymioty", "nierówne źrenice", "senność", "drgawki"],
@@ -105,6 +186,10 @@ OVERRIDES = {
         "red_flags": ["staza niemożliwa — bezpośredni ucisk i tamponada", "narastający obrzęk utrudniający oddychanie"],
         "related_conditions": ["hemorrhagic_shock"]},
     "chest:open_wound": {
+        "self_care_level": "bridge",
+        "self_care_actions": ["Zakryj ranę dłonią lub czymś szczelnym (folia, opakowanie).",
+                              "Usiądź pochylony w stronę zranienia, jeśli łatwiej Ci oddychać.",
+                              "Natychmiast wołaj personel przy narastającej duszności."],
         "name_pl": "Rana penetrująca klatki piersiowej",
         "signs": ["rana klatki piersiowej, czasem z zasysaniem powietrza lub pienistą krwią", "duszność"],
         "lay_phrases": ["rana w klatce", "dziura w klatce", "przestrzelona klatka", "świszczy z rany"],
@@ -227,6 +312,10 @@ def build_cells() -> list[dict]:
                 "required_competency": comp,
                 "red_flags": o.get("red_flags", []),
                 "related_conditions": o.get("related_conditions", []),
+                "self_care_level": o.get("self_care_level", SELF_CARE[nature][0]),
+                "self_care_max_severity": o.get("self_care_max_severity", SELF_CARE[nature][1]),
+                "self_care_actions": o.get("self_care_actions", SELF_CARE[nature][2]),
+                "specialist_actions": o.get("specialist_actions", SPECIALIST_ACTIONS[nature]),
                 "specific": bool(o),
             })
     return cells
@@ -269,6 +358,19 @@ def nature_for_type(injury_type: str, region: str | None = None,
     return nature, region
 
 
+SEVERITY_RANK = {"lekki": 1, "umiarkowany": 2, "ciężki": 3, "krytyczny": 4}
+
+
+def self_care_for(cell: dict, severity: str | None) -> str:
+    """Poziom samopomocy dla obrażenia o danym stopniu: 'self' / 'bridge' / 'none'."""
+    level, max_sev = cell.get("self_care_level"), cell.get("self_care_max_severity")
+    if level == "self":
+        sev = severity or cell.get("default_severity")
+        if max_sev and SEVERITY_RANK.get(sev, 4) > SEVERITY_RANK[max_sev]:
+            return "bridge"
+    return level or "none"
+
+
 def get_cell(region: str | None, nature: str | None) -> dict | None:
     """Komórka macierzy dla pary okolica/rodzaj. Brak okolicy → komórka 'multiple'."""
     if not nature:
@@ -287,6 +389,12 @@ ICD_PREFERENCE = {
     "S15": ("neck", "blood_vessel"), "S35": ("abdomen_pelvis", "blood_vessel"),
     "S45": ("upper_limb", "blood_vessel"), "S75": ("lower_limb", "blood_vessel"),
     "T20": ("head", "burn"),
+    # urazy mięśni i ścięgien kończyn (4. znak 6) — w praktyce jak naderwanie/skręcenie
+    "S46": ("upper_limb", "dislocation_sprain"), "S56": ("upper_limb", "dislocation_sprain"),
+    "S66": ("upper_limb", "dislocation_sprain"), "S76": ("lower_limb", "dislocation_sprain"),
+    "S86": ("lower_limb", "dislocation_sprain"), "S96": ("lower_limb", "dislocation_sprain"),
+    # oko i oczodół — najbliżej rany głowy (czerwone flagi w komórce)
+    "S05": ("head", "open_wound"),
 }
 
 

@@ -47,7 +47,8 @@ def salt_triage(p: dict) -> dict:
     p - pola karty:
       can_walk, breathing, breathing_after_airway, resp_rate, perfusion ('ok'/'poor'),
       mental_status (AVPU), severe_bleeding, tourniquet_time / bleeding_controlled,
-      injury_types (lista wartości InjuryType), minor_injuries_only (ocena LLM, opcjonalna), age
+      injury_types (lista wartości InjuryType), minor_injuries_only (ocena LLM, opcjonalna),
+      has_conditions (czy rozpoznano stan nagły), age
     """
     path, warnings = [], []
     sort = sort_priority(p)
@@ -142,9 +143,12 @@ def salt_triage(p: dict) -> dict:
         return _result("YELLOW", path, warnings, sort)
     minor = p.get("minor_injuries_only")
     if minor is None:
-        minor = bool(types) and types <= MINOR_TYPES
         if not types:
+            if p.get("has_conditions"):      # bez obrażeń, ale ze stanem nagłym (np. hipotermia)
+                path.append("stan nagły bez obrażeń mechanicznych")
+                return _result("YELLOW", path, warnings, sort)
             return need("injury_types")
+        minor = types <= MINOR_TYPES
     if minor:
         path.append("tylko drobne obrażenia")
         return _result("GREEN", path, warnings, sort)
