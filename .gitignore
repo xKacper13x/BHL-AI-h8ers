@@ -234,4 +234,8 @@ logs/
 data/raw/
 data/qr/
 vendor/
+<<<<<<< HEAD
 logs/
+=======
+logs/*.jsonl
+>>>>>>> origin/Agent_loop

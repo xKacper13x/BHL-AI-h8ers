@@ -32,7 +32,7 @@ class OpenAIModelClient:
         instructions, items = to_input(messages)
         kwargs: dict[str, Any] = {"model": self.model, "input": items, "instructions": instructions}
         if tools:
-            kwargs["tools"] = tools
+            kwargs["tools"] = [to_responses_tool(t) for t in tools]
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature
         try:
@@ -83,3 +83,14 @@ def parse_args(raw: Any) -> dict:
         return value if isinstance(value, dict) else {}
     except json.JSONDecodeError:
         return {}
+
+def to_responses_tool(t: dict) -> dict:
+    fn = t.get("function")
+    if fn:  # format Chat Completions -> format Responses API
+        t = {
+            "type": "function",
+            "name": fn["name"],
+            "description": fn.get("description", ""),
+            "parameters": fn.get("parameters") or {"type": "object", "properties": {}},
+        }
+    return {**t, "strict": False}
