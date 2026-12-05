@@ -281,6 +281,17 @@ class PatientGuidanceArgs(BaseModel):
                             "auto = wg stanu pacjenta (ma przydział → personel, czeka → pacjent)")
 
 
+class ClassifyWoundPhotoArgs(BaseModel):
+    """Rozpoznaje rodzaj rany ze zdjęcia lokalnym modelem (offline): otarcie, siniak, skaleczenie, rana szarpana,
+    rana kłuta, oparzenie I/II/III stopnia. Zwraca pewność i propozycję obrażenia do register_patient.
+    Użyj, gdy operator poda ścieżkę do zdjęcia rany, np. "co to za rana: zdjecia/rana1.jpg"."""
+    model_config = ConfigDict(use_enum_values=True)
+
+    image_path: str = Field(..., description="Ścieżka do pliku ze zdjęciem rany (jpg/png), tak jak podał operator")
+    region: Optional[Region] = Field(None, description="Okolica ciała, jeśli operator ją podał; inaczej null")
+    patient: Optional[str] = Field(None, description="Imię i nazwisko pacjenta, jeśli zdjęcie dotyczy konkretnej osoby")
+
+
 def tool_schema(name: str, args_model: type[BaseModel]) -> dict:
     """Schemat narzędzia w formacie Ollama / OpenAI tools."""
     return {
@@ -299,6 +310,7 @@ TOOL_ARGS = {
     "assign_specialists": AssignSpecialistsArgs,
     "self_care_procedure": SelfCareProcedureArgs,
     "patient_guidance": PatientGuidanceArgs,
+    "classify_wound_photo": ClassifyWoundPhotoArgs,
 }
 
 

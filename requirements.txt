@@ -4,3 +4,7 @@ pydantic>=2
 # Kody QR z instrukcjami (PNG, czysty Python, działa offline) — bez tej paczki treść QR nadal działa,
 # nie powstaje tylko obrazek
 segno
+
+# Rozpoznawanie ran ze zdjęcia (narzędzie classify_wound_photo, model data/vision/wound_cls_yolo11s.pt).
+# Opcjonalne: bez tej paczki agent działa, a narzędzie zwraca komunikat "niedostępne".
+ultralytics

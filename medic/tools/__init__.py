@@ -10,9 +10,9 @@ Nowe narzędzie: plik w medic/tools/ z NAME, ARGS, run() + dopisanie modułu do 
 from __future__ import annotations
 
 from medic.db.models import tool_schema
-from medic.tools import assign_specialists, patient_guidance, register_patient
+from medic.tools import assign_specialists, classify_wound_photo, patient_guidance, register_patient
 
-_MODULES = [register_patient, assign_specialists, patient_guidance]
+_MODULES = [register_patient, assign_specialists, patient_guidance, classify_wound_photo]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
