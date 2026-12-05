@@ -8,6 +8,9 @@ Plik robi:
   3. wywołanie medic.logic.card.build_card (SALT, macierz urazów, kompetencja),
   4. zapis do bazy (db.save_patient) i wpis do dziennika audytowego,
   5. odpowiedź w umówionym formacie: ok / needs_info / error.
+  Opcjonalnie: zdjęcie rany (image_path) -> klasyfikator YOLO (medic.vision.wound_classifier).
+  Zdjęcie niczego nie wpisuje samo do karty: wynik trafia do notatek, a niezgodność
+  z meldunkiem kończy się pytaniem do operatora. Błąd zdjęcia nie blokuje rejestracji.
 
 Meldunek (raw_report) NIE pochodzi od LLM-a - agent przekazuje oryginalny tekst operatora,
 żeby model nie mógł go sparafrazować.
@@ -16,8 +19,19 @@ Użycie w agencie:
     from medic.tools import register
     tools = [register.TOOL_DEFINITION, ...]
     wynik = register.handle(arguments, con=con, raw_report=ostatnia_wiadomosc_operatora)
+zwracam słownik {
+  "ok": true,
+  "status": "registered",
+  "patient_id": "P-0003",
+  "triage_color": "YELLOW",
+  "evac_priority": "priority",
+  "summary": "P-0003 (mężczyzna ~70): ŻÓŁTY, potrzebna kompetencja: triage. Powód: SORT: chodzi; brak bezpośredniego zagrożenia życia; poważne obrażenia: head_injury (nigdy zielony)",
+  "image": {"finding": "rana szarpana", "confidence": 0.86, "low_confidence": false}
+}
 """
+import contextlib
 import copy
+import sys
 from typing import Any
 
 from pydantic import ValidationError
@@ -25,7 +39,7 @@ from pydantic import ValidationError
 from medic.db import db
 from medic.db.models import Patient, RegisterPatientArgs
 from medic.logic.card import build_card
-from medic.logic.consistency import find_discrepancies
+from medic.logic.consistency import find_discrepancies, find_image_discrepancies
 from medic.logic.salt_triage import question_for
 
 TOOL_NAME = "register_patient"
@@ -59,6 +73,11 @@ DESCRIPTION = (
 
 # Opisy pól są w medic/db/models.py (RegisterPatientArgs) — tam je poprawiajcie.
 PATIENT_ID_HINT = "Podaj TYLKO przy aktualizacji istniejącego rannego (np. 'P-0003'). Nowy ranny: pomiń."
+
+IMAGE_PATH_HINT = (
+    "Ścieżka do zdjęcia rany, np. 'data/zdjecia/rana1.jpg'. Podaj TYLKO, jeśli operator "
+    "wpisał ją w wiadomości. Nigdy nie wymyślaj ścieżki. Brak zdjęcia: pomiń."
+)
 
 # Pola, których model nie wypełnia — dokłada je kod.
 HIDDEN_FIELDS = {"raw_report"}
@@ -105,6 +124,7 @@ def _build_parameters() -> dict:
     for field in HIDDEN_FIELDS:
         props.pop(field, None)
     props["patient_id"] = {"type": ["string", "null"], "description": PATIENT_ID_HINT}
+    props["image_path"] = {"type": ["string", "null"], "description": IMAGE_PATH_HINT}
     props[REASON_ARG] = {
         "type": "string",
         "description": "Jedno krótkie zdanie, po co wywołujesz narzędzie.",
@@ -169,7 +189,46 @@ def _validation_message(err: ValidationError) -> str:
     return "Błędne pola: " + "; ".join(parts) + ". Popraw te pola i wywołaj narzędzie ponownie."
 
 
-# 3. HANDLER
+# 3. ZDJĘCIE RANY (opcjonalne)
+
+
+def _analyze_image(image_path: str) -> dict[str, Any]:
+    """Uruchamia klasyfikator. Nigdy nie rzuca wyjątku: błąd wraca jako {"error": ...}."""
+    try:
+        from medic.vision.wound_classifier import VisionUnavailable, classify
+    except ImportError as exc:
+        return {"error": f"Moduł analizy zdjęć niedostępny: {exc}"}
+    try:
+        # biblioteki ML potrafią pisać na stdout, a stdout jest zarezerwowany dla protokołu ACP
+        with contextlib.redirect_stdout(sys.stderr):
+            return classify(image_path)
+    except FileNotFoundError:
+        return {"error": f"Nie znaleziono zdjęcia: {image_path}. Sprawdź ścieżkę."}
+    except VisionUnavailable as exc:
+        return {"error": f"Analiza zdjęć niedostępna: {exc}"}
+    except Exception as exc:                 # uszkodzony plik, zły format itp.
+        print(f"[medic] image analysis failed: {exc!r}", file=sys.stderr)
+        return {"error": f"Nie udało się przeanalizować zdjęcia: {exc}"}
+
+
+def _image_note(image: dict[str, Any]) -> str:
+    top = ", ".join(f"{t['label_pl']} {t['confidence']:.0%}" for t in image.get("top", []))
+    flag = " (wynik niepewny)" if image.get("low_confidence") else ""
+    return f"Zdjęcie {image['image']}: {image['label_pl']}{flag}. Top: {top}."
+
+
+def _image_summary(image: dict[str, Any]) -> dict[str, Any]:
+    """Krótka wersja wyniku dla modelu."""
+    if "error" in image:
+        return {"error": image["error"]}
+    return {
+        "finding": image["label_pl"],
+        "confidence": image["confidence"],
+        "low_confidence": image["low_confidence"],
+    }
+
+
+# 4. HANDLER
 
 def _summary(p: Patient) -> str:
     color = p.color_pl
@@ -186,6 +245,9 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
     patient_id = args.pop("patient_id", None)
     if isinstance(patient_id, str) and patient_id.strip().lower() in UNKNOWN_WORDS:
         patient_id = None
+    image_path = args.pop("image_path", None)
+    if not isinstance(image_path, str) or image_path.strip().lower() in UNKNOWN_WORDS:
+        image_path = None
 
     # 1. walidacja
     try:
@@ -207,10 +269,21 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
     #    (aktualizacja to zwykle odpowiedź operatora, np. "nie, nie ma krwotoku" — nie pytamy w kółko)
     discrepancies = [] if existing else find_discrepancies(raw_report, parsed)
 
+    # 3b. zdjęcie rany (opcjonalne) — sprawdzamy też przy aktualizacji, bo zdjęcie może dojść później
+    image = _analyze_image(image_path) if image_path else None
+    if image and "error" not in image:
+        discrepancies += find_image_discrepancies(image, parsed)
+
     # 4. logika
     patient, missing = build_card(parsed, patient_id, existing=existing, cell_lookup=_cell_lookup(con))
 
     needs_info = bool(missing or discrepancies)
+
+    if image and "error" not in image:
+        note = _image_note(image)
+        old_notes = patient.notes or ""
+        if note not in old_notes:
+            patient = patient.model_copy(update={"notes": f"{old_notes}\n{note}".strip()})
 
     # 5. zapis (zawsze — także niepełna karta, żeby nic nie przepadło).
     #    Niepełna karta = triage_color NULL ("nieoceniony"); assign_specialists ma takie pomijać.
@@ -223,9 +296,11 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
         "missing": missing,
         "discrepancies": [d["field"] for d in discrepancies],
         "raw_report": raw_report,
+        "image": image,
     })
 
     # 6. odpowiedź
+    image_info = {"image": _image_summary(image)} if image else {}
     if needs_info:
         question = discrepancies[0]["question"] if discrepancies else question_for(missing)
         return {
@@ -236,6 +311,7 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
             "question": question,
             "note": f"Karta {patient_id} zapisana, ale wymaga uzupełnienia. Zadaj operatorowi pytanie, "
                     f"a odpowiedź przekaż z patient_id='{patient_id}'.",
+            **image_info,
         }
     return {
         "ok": True,
@@ -244,4 +320,5 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
         "triage_color": patient.triage_color,
         "evac_priority": patient.evac_priority,
         "summary": _summary(patient),
+        **image_info,
     }
