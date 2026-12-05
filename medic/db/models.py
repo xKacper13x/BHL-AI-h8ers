@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -110,6 +110,7 @@ class Patient(BaseModel):
     model_config = ConfigDict(validate_assignment=True, use_enum_values=True)
 
     id: str
+    name: Optional[str] = None                 # imię i nazwisko — główny sposób wyszukiwania pacjenta
     incident_id: Optional[str] = None
     # register_patient (LLM)
     raw_report: Optional[str] = None
@@ -183,7 +184,8 @@ class Staff(BaseModel):
 
     id: str
     name: str
-    role: str
+    role: str                          # opis roli (tekst z seed.json)
+    role_id: Optional[str] = None      # id roli z data/roles.json → możliwości
     competencies: list[str] = []
     current_load: int = 0
     max_load: int = 3
@@ -229,6 +231,7 @@ class RegisterPatientArgs(BaseModel):
     model_config = ConfigDict(use_enum_values=True)
 
     raw_report: str = Field(..., description="Oryginalny meldunek, słowo w słowo")
+    name: Optional[str] = Field(None, description="Imię i nazwisko poszkodowanego, jeśli padło w meldunku (np. 'Jan Kowalski', 'szer. Nowak'); null jeśli nieznane")
     description: Optional[str] = Field(None, description="Ten sam meldunek uporządkowany w 1–2 zdaniach")
     label: Optional[str] = Field(None, description="Krótka etykieta do rozpoznania osoby, np. 'mężczyzna ~60, niebieska kurtka'")
     age: Optional[int] = Field(None, description="Wiek w latach; przybliżony, jeśli podano np. 'około 60'")
@@ -258,13 +261,36 @@ class AllocateSuppliesArgs(BaseModel):
 
 class AssignSpecialistsArgs(BaseModel):
     """Przypisz pacjentów do personelu: najpierw RED, każdy do najmniej obciążonej osoby z kompetencją."""
-    patient_ids: Optional[list[str]] = Field(None, description="Konkretni pacjenci; null = wszyscy bez opieki")
+    patients: Optional[list[str]] = Field(None, description="Konkretni pacjenci — imię i nazwisko (albo samo nazwisko), opis lub ID; null = wszyscy bez opieki")
+    patient_ids: Optional[list[str]] = Field(None, description="ID pacjentów (P-0001...), jeśli są znane; zwykle wystarczy patients")
 
 
 class SelfCareProcedureArgs(BaseModel):
     """Instrukcja pierwszej pomocy dla czekającego pacjenta (bez leków i dawek), z cytatem źródła."""
-    patient_id: str = Field(..., description="ID pacjenta z rejestru")
+    patient: str = Field(..., description="Pacjent — imię i nazwisko (albo samo nazwisko), opis lub ID")
     question: Optional[str] = Field(None, description="Konkretne pytanie, jeśli pacjent o coś pyta")
+
+
+class PatientGuidanceArgs(BaseModel):
+    """Co zrobić z pacjentem: aktualne instrukcje z karty (działania dla personelu albo samopomoc dla
+    czekającego), czerwone flagi i świeży kod QR do zeskanowania telefonem. Użyj, gdy operator pyta
+    o konkretnego pacjenta, np. "co zrobić z Kowalskim", "instrukcje dla Anny Nowak", "daj QR dla tego z niebieską kurtką"."""
+    patient: str = Field(..., description="Pacjent — imię i nazwisko albo samo nazwisko (tak jak powiedział operator), "
+                                          "ewentualnie opis z etykiety lub ID typu P-0004")
+    audience: Literal["auto", "specialist", "patient"] = Field(
+        "auto", description="specialist = instrukcje dla personelu; patient = samopomoc dla czekającego; "
+                            "auto = wg stanu pacjenta (ma przydział → personel, czeka → pacjent)")
+
+
+class ClassifyWoundPhotoArgs(BaseModel):
+    """Rozpoznaje rodzaj rany ze zdjęcia lokalnym modelem (offline): otarcie, siniak, skaleczenie, rana szarpana,
+    rana kłuta, oparzenie I/II/III stopnia. Zwraca pewność i propozycję obrażenia do register_patient.
+    Użyj, gdy operator poda ścieżkę do zdjęcia rany, np. "co to za rana: zdjecia/rana1.jpg"."""
+    model_config = ConfigDict(use_enum_values=True)
+
+    image_path: str = Field(..., description="Ścieżka do pliku ze zdjęciem rany (jpg/png), tak jak podał operator")
+    region: Optional[Region] = Field(None, description="Okolica ciała, jeśli operator ją podał; inaczej null")
+    patient: Optional[str] = Field(None, description="Imię i nazwisko pacjenta, jeśli zdjęcie dotyczy konkretnej osoby")
 
 
 def tool_schema(name: str, args_model: type[BaseModel]) -> dict:
@@ -284,6 +310,8 @@ TOOL_ARGS = {
     "allocate_supplies": AllocateSuppliesArgs,
     "assign_specialists": AssignSpecialistsArgs,
     "self_care_procedure": SelfCareProcedureArgs,
+    "patient_guidance": PatientGuidanceArgs,
+    "classify_wound_photo": ClassifyWoundPhotoArgs,
 }
 
 

@@ -47,7 +47,8 @@ def salt_triage(p: dict) -> dict:
     p - pola karty:
       can_walk, breathing, breathing_after_airway, resp_rate, perfusion ('ok'/'poor'),
       mental_status (AVPU), severe_bleeding, tourniquet_time / bleeding_controlled,
-      injury_types (lista wartości InjuryType), minor_injuries_only (ocena LLM, opcjonalna), age
+      injury_types (lista wartości InjuryType), minor_injuries_only (ocena LLM, opcjonalna),
+      has_conditions (czy rozpoznano stan nagły), age
     """
     path, warnings = [], []
     sort = sort_priority(p)
@@ -58,14 +59,15 @@ def salt_triage(p: dict) -> dict:
         return {"color": None, "missing": list(fields), "path": path, "warnings": warnings,
                 "sort_priority": sort}
 
+    # dziecko
     if p.get("age") is not None and p["age"] < 8:
-        warnings.append("Dziecko — SALT zaleca 2 oddechy ratownicze przed uznaniem za zmarłe.")
+        warnings.append("Dziecko - SALT zaleca 2 oddechy ratownicze przed uznaniem za zmarłe.")
 
     # oddech
     if p.get("breathing") is None:
         if not p.get("can_walk"):
             return need("breathing")
-        breathing = True        # chodzi = oddycha
+        breathing = True        # jeśli chodzi, to wiadomo, że oddycha
     else:
         breathing = p["breathing"]
     if not breathing:
@@ -76,7 +78,7 @@ def salt_triage(p: dict) -> dict:
             return _result("BLACK", path, warnings, sort)
         path.append("oddech po udrożnieniu dróg oddechowych")
 
-    # ztery pytania o zagrożenie życia
+    # cztery pytania o zagrożenie życia
     threats, missing = [], []
     walks = bool(p.get("can_walk"))
     assumed = []  # co założono tylko dlatego, że ranny chodzi - pokazujemy operatorowi
@@ -87,7 +89,7 @@ def salt_triage(p: dict) -> dict:
             assumed.append("wykonuje polecenia")
         else:
             missing.append("mental_status")
-    elif ms in ("P", "U"):
+    elif ms in ("P", "U"):  # w schemacie SALT P (pain), U (unresponsive), A (Alert), V (voice)
         threats.append(f"nie wykonuje poleceń (AVPU {ms})")
 
     perf = p.get("perfusion")
@@ -104,14 +106,14 @@ def salt_triage(p: dict) -> dict:
         threats.append(f"niewydolność oddechowa (oddech {rr}/min)")
     elif rr is None:
         if walks:
-            assumed.append("oddech ≤ 30/min")
+            assumed.append("oddech <= 30/min")
         else:
             missing.append("resp_rate")
 
     types = set(p.get("injury_types") or [])
     bleeding = p.get("severe_bleeding")
     if bleeding is None and types & BLEEDING_PRONE_TYPES:
-        # Rana, która może krwawić masywnie, a meldunek o tym milczy -> dopytaj (MARCH: M jest pierwsze)
+        # Rana, która może krwawić masywnie, a meldunek o tym milczy - dopytaj (MARCH: M - massive bleeding)
         missing.insert(0, "severe_bleeding")
     elif bleeding:
         controlled = p.get("bleeding_controlled")
@@ -134,16 +136,19 @@ def salt_triage(p: dict) -> dict:
         return need(*missing)
     path.append("brak bezpośredniego zagrożenia życia")
 
-    # tylko drobne obrażenia?
+    # czy tylko drobne obrażenia
     serious = sorted(t for t in types if t in {s.value for s in SERIOUS_INJURIES})
     if serious:
         path.append(f"poważne obrażenia: {', '.join(serious)} (nigdy zielony)")
         return _result("YELLOW", path, warnings, sort)
     minor = p.get("minor_injuries_only")
     if minor is None:
-        minor = bool(types) and types <= MINOR_TYPES
         if not types:
+            if p.get("has_conditions"):      # bez obrażeń, ale ze stanem nagłym (np. hipotermia)
+                path.append("stan nagły bez obrażeń mechanicznych")
+                return _result("YELLOW", path, warnings, sort)
             return need("injury_types")
+        minor = types <= MINOR_TYPES
     if minor:
         path.append("tylko drobne obrażenia")
         return _result("GREEN", path, warnings, sort)
