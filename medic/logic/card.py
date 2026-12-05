@@ -88,6 +88,7 @@ def build_card(args: RegisterPatientArgs, patient_id: str, con=None,
                                       "resp_rate", "perfusion", "mental_status", "severe_bleeding",
                                       "bleeding_controlled", "tourniquet_time", "minor_injuries_only"})
     vitals["injury_types"] = tags
+    vitals["has_conditions"] = bool(args.conditions)
     tri = salt_triage(vitals)
     color = tri["color"]
     reason = list(tri["path"])
@@ -113,6 +114,7 @@ def build_card(args: RegisterPatientArgs, patient_id: str, con=None,
     base = existing.model_dump() if existing else {}
     base.update(
         id=patient_id,
+        name=args.name or base.get("name"),
         raw_report=args.raw_report, description=args.description, label=args.label,
         mechanism=args.mechanism, age=args.age,
         injuries=[i.model_dump() for i in injuries], injury_tags=tags, conditions=list(args.conditions),

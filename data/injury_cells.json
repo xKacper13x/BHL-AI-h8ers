@@ -17,6 +17,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "umiarkowany",
+    "self_care_actions": [
+      "Przemyj ranę czystą wodą.",
+      "Załóż czysty opatrunek lub plaster.",
+      "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."
+    ],
+    "specialist_actions": [
+      "Oczyść i opatrz ranę.",
+      "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."
+    ],
     "specific": false
   },
   {
@@ -53,6 +64,18 @@
     ],
     "related_conditions": [
       "traumatic_brain_injury"
+    ],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Uciskaj ranę czystym opatrunkiem — rany głowy krwawią obficie, ale zwykle ustępują po ucisku.",
+      "Siedź, nie kładź się płasko, nie zasypiaj sam bez obserwacji.",
+      "Natychmiast zgłoś wymioty, senność, zaburzenia widzenia lub silny ból głowy."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
     ],
     "specific": true
   },
@@ -91,6 +114,18 @@
     "related_conditions": [
       "traumatic_brain_injury"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
+    ],
     "specific": true
   },
   {
@@ -111,6 +146,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Odciąż staw — nie chodź na skręconej nodze.",
+      "Przykładaj coś zimnego przez materiał, 10–15 minut co godzinę.",
+      "Trzymaj kończynę uniesioną.",
+      "Nie nastawiaj zwichniętego stawu samodzielnie."
+    ],
+    "specialist_actions": [
+      "Unieruchom staw, oceń krążenie obwodowe.",
+      "Nie nastawiaj w terenie bez wskazań."
+    ],
     "specific": false
   },
   {
@@ -151,6 +198,19 @@
       "traumatic_brain_injury",
       "blast_injury"
     ],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Połóż się w pozycji, w której najłatwiej oddychać, i nie wstawaj.",
+      "Nie jedz i nie pij.",
+      "Natychmiast mów o duszności, wymiotach, senności lub narastającym bólu."
+    ],
+    "specialist_actions": [
+      "Drożność dróg oddechowych i natlenienie, monitoruj AVPU i SpO₂.",
+      "Klatka: opatrunek wentylowy na ranę, obserwuj odmę prężną (odbarczenie — kompetencja chest_decompression).",
+      "Głowa: unieś głowę, unikaj spadku ciśnienia i niedotlenienia, obserwuj źrenice.",
+      "Brzuch: nie odprowadzaj wytrzewionych narządów, wilgotny opatrunek. Priorytet ewakuacji."
+    ],
     "specific": true
   },
   {
@@ -172,6 +232,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+      "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+      "Połóż się i wołaj personel."
+    ],
+    "specialist_actions": [
+      "Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+      "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+      "Oceń wstrząs, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -192,6 +264,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj się, szczególnie przy bólu pleców lub karku.",
+      "Mów personelowi o każdej zmianie czucia lub ruchu."
+    ],
+    "specialist_actions": [
+      "Stabilizacja kręgosłupa przy podejrzeniu urazu rdzenia.",
+      "Oceń i zapisz poziom zaburzeń czucia i ruchu.",
+      "Monitoruj oddech (uraz szyjny)."
+    ],
     "specific": false
   },
   {
@@ -212,6 +295,16 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+      "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."
+    ],
+    "specialist_actions": [
+      "Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+      "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."
+    ],
     "specific": false
   },
   {
@@ -233,6 +326,18 @@
     "required_competency": "burn_care",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+      "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+      "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."
+    ],
+    "specialist_actions": [
+      "Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+      "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+      "Suchy jałowy opatrunek, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -254,6 +359,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Przejdź do ciepłego, osłoniętego miejsca, zdejmij mokre ubranie.",
+      "Ogrzewaj odmrożone miejsce ciepłem ciała (np. dłonie pod pachami).",
+      "Nie pocieraj, nie ogrzewaj przy ogniu ani gorącą wodą."
+    ],
+    "specialist_actions": [
+      "Hipotermia: izolacja od podłoża, usuń mokrą odzież, ogrzewanie bierne i czynne tułowia.",
+      "Odmrożenie: nie ogrzewaj, jeśli możliwe ponowne zamarznięcie; nie pocieraj.",
+      "Postępuj delikatnie z wychłodzonym pacjentem."
+    ],
     "specific": false
   },
   {
@@ -274,6 +391,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "umiarkowany",
+    "self_care_actions": [
+      "Przemyj ranę czystą wodą.",
+      "Załóż czysty opatrunek lub plaster.",
+      "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."
+    ],
+    "specialist_actions": [
+      "Oczyść i opatrz ranę.",
+      "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."
+    ],
     "specific": false
   },
   {
@@ -295,6 +423,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Uciskaj ranę czystym opatrunkiem lub materiałem, aż przestanie krwawić.",
+      "Nie usuwaj ciał obcych wbitych w ranę.",
+      "Gdy krwawienie ustanie — załóż opatrunek i nie zdejmuj go."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
+    ],
     "specific": false
   },
   {
@@ -317,6 +457,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
+    ],
     "specific": false
   },
   {
@@ -338,6 +490,19 @@
     "required_competency": "triage",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Połóż się w pozycji, w której najłatwiej oddychać, i nie wstawaj.",
+      "Nie jedz i nie pij.",
+      "Natychmiast mów o duszności, wymiotach, senności lub narastającym bólu."
+    ],
+    "specialist_actions": [
+      "Drożność dróg oddechowych i natlenienie, monitoruj AVPU i SpO₂.",
+      "Klatka: opatrunek wentylowy na ranę, obserwuj odmę prężną (odbarczenie — kompetencja chest_decompression).",
+      "Głowa: unieś głowę, unikaj spadku ciśnienia i niedotlenienia, obserwuj źrenice.",
+      "Brzuch: nie odprowadzaj wytrzewionych narządów, wilgotny opatrunek. Priorytet ewakuacji."
+    ],
     "specific": false
   },
   {
@@ -370,6 +535,18 @@
     "related_conditions": [
       "hemorrhagic_shock"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+      "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+      "Połóż się i wołaj personel."
+    ],
+    "specialist_actions": [
+      "Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+      "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+      "Oceń wstrząs, zapobiegaj hipotermii."
+    ],
     "specific": true
   },
   {
@@ -390,6 +567,16 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+      "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."
+    ],
+    "specialist_actions": [
+      "Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+      "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."
+    ],
     "specific": false
   },
   {
@@ -411,6 +598,18 @@
     "required_competency": "burn_care",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+      "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+      "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."
+    ],
+    "specialist_actions": [
+      "Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+      "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+      "Suchy jałowy opatrunek, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -431,6 +630,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "umiarkowany",
+    "self_care_actions": [
+      "Przemyj ranę czystą wodą.",
+      "Załóż czysty opatrunek lub plaster.",
+      "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."
+    ],
+    "specialist_actions": [
+      "Oczyść i opatrz ranę.",
+      "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."
+    ],
     "specific": false
   },
   {
@@ -465,6 +675,18 @@
     "related_conditions": [
       "tension_pneumothorax",
       "hemorrhagic_shock"
+    ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Zakryj ranę dłonią lub czymś szczelnym (folia, opakowanie).",
+      "Usiądź pochylony w stronę zranienia, jeśli łatwiej Ci oddychać.",
+      "Natychmiast wołaj personel przy narastającej duszności."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
     ],
     "specific": true
   },
@@ -501,6 +723,18 @@
     ],
     "related_conditions": [
       "tension_pneumothorax"
+    ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
     ],
     "specific": true
   },
@@ -539,6 +773,19 @@
       "tension_pneumothorax",
       "blast_injury"
     ],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Połóż się w pozycji, w której najłatwiej oddychać, i nie wstawaj.",
+      "Nie jedz i nie pij.",
+      "Natychmiast mów o duszności, wymiotach, senności lub narastającym bólu."
+    ],
+    "specialist_actions": [
+      "Drożność dróg oddechowych i natlenienie, monitoruj AVPU i SpO₂.",
+      "Klatka: opatrunek wentylowy na ranę, obserwuj odmę prężną (odbarczenie — kompetencja chest_decompression).",
+      "Głowa: unieś głowę, unikaj spadku ciśnienia i niedotlenienia, obserwuj źrenice.",
+      "Brzuch: nie odprowadzaj wytrzewionych narządów, wilgotny opatrunek. Priorytet ewakuacji."
+    ],
     "specific": true
   },
   {
@@ -560,6 +807,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+      "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+      "Połóż się i wołaj personel."
+    ],
+    "specialist_actions": [
+      "Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+      "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+      "Oceń wstrząs, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -580,6 +839,16 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+      "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."
+    ],
+    "specialist_actions": [
+      "Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+      "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."
+    ],
     "specific": false
   },
   {
@@ -601,6 +870,18 @@
     "required_competency": "burn_care",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+      "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+      "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."
+    ],
+    "specialist_actions": [
+      "Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+      "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+      "Suchy jałowy opatrunek, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -621,6 +902,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "umiarkowany",
+    "self_care_actions": [
+      "Przemyj ranę czystą wodą.",
+      "Załóż czysty opatrunek lub plaster.",
+      "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."
+    ],
+    "specialist_actions": [
+      "Oczyść i opatrz ranę.",
+      "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."
+    ],
     "specific": false
   },
   {
@@ -642,6 +934,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Uciskaj ranę czystym opatrunkiem lub materiałem, aż przestanie krwawić.",
+      "Nie usuwaj ciał obcych wbitych w ranę.",
+      "Gdy krwawienie ustanie — załóż opatrunek i nie zdejmuj go."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
+    ],
     "specific": false
   },
   {
@@ -676,6 +980,18 @@
     ],
     "related_conditions": [
       "hemorrhagic_shock"
+    ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
     ],
     "specific": true
   },
@@ -713,6 +1029,19 @@
       "hemorrhagic_shock",
       "blast_injury"
     ],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Połóż się w pozycji, w której najłatwiej oddychać, i nie wstawaj.",
+      "Nie jedz i nie pij.",
+      "Natychmiast mów o duszności, wymiotach, senności lub narastającym bólu."
+    ],
+    "specialist_actions": [
+      "Drożność dróg oddechowych i natlenienie, monitoruj AVPU i SpO₂.",
+      "Klatka: opatrunek wentylowy na ranę, obserwuj odmę prężną (odbarczenie — kompetencja chest_decompression).",
+      "Głowa: unieś głowę, unikaj spadku ciśnienia i niedotlenienia, obserwuj źrenice.",
+      "Brzuch: nie odprowadzaj wytrzewionych narządów, wilgotny opatrunek. Priorytet ewakuacji."
+    ],
     "specific": true
   },
   {
@@ -734,6 +1063,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+      "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+      "Połóż się i wołaj personel."
+    ],
+    "specialist_actions": [
+      "Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+      "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+      "Oceń wstrząs, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -754,6 +1095,16 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+      "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."
+    ],
+    "specialist_actions": [
+      "Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+      "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."
+    ],
     "specific": false
   },
   {
@@ -775,6 +1126,18 @@
     "required_competency": "burn_care",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+      "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+      "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."
+    ],
+    "specialist_actions": [
+      "Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+      "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+      "Suchy jałowy opatrunek, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -809,6 +1172,18 @@
       "zaburzenia czucia lub ruchu"
     ],
     "related_conditions": [],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
+    ],
     "specific": true
   },
   {
@@ -831,6 +1206,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Odciąż staw — nie chodź na skręconej nodze.",
+      "Przykładaj coś zimnego przez materiał, 10–15 minut co godzinę.",
+      "Trzymaj kończynę uniesioną.",
+      "Nie nastawiaj zwichniętego stawu samodzielnie."
+    ],
+    "specialist_actions": [
+      "Unieruchom staw, oceń krążenie obwodowe.",
+      "Nie nastawiaj w terenie bez wskazań."
+    ],
     "specific": false
   },
   {
@@ -864,6 +1251,17 @@
       "niskie ciśnienie z wolnym tętnem"
     ],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj się, szczególnie przy bólu pleców lub karku.",
+      "Mów personelowi o każdej zmianie czucia lub ruchu."
+    ],
+    "specialist_actions": [
+      "Stabilizacja kręgosłupa przy podejrzeniu urazu rdzenia.",
+      "Oceń i zapisz poziom zaburzeń czucia i ruchu.",
+      "Monitoruj oddech (uraz szyjny)."
+    ],
     "specific": true
   },
   {
@@ -888,6 +1286,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Uciskaj ranę czystym opatrunkiem lub materiałem, aż przestanie krwawić.",
+      "Nie usuwaj ciał obcych wbitych w ranę.",
+      "Gdy krwawienie ustanie — załóż opatrunek i nie zdejmuj go."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
+    ],
     "specific": false
   },
   {
@@ -924,6 +1334,18 @@
     "related_conditions": [
       "hemorrhagic_shock"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+      "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+      "Połóż się i wołaj personel."
+    ],
+    "specialist_actions": [
+      "Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+      "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+      "Oceń wstrząs, zapobiegaj hipotermii."
+    ],
     "specific": true
   },
   {
@@ -946,6 +1368,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "umiarkowany",
+    "self_care_actions": [
+      "Przemyj ranę czystą wodą.",
+      "Załóż czysty opatrunek lub plaster.",
+      "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."
+    ],
+    "specialist_actions": [
+      "Oczyść i opatrz ranę.",
+      "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."
+    ],
     "specific": false
   },
   {
@@ -969,6 +1402,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Uciskaj ranę czystym opatrunkiem lub materiałem, aż przestanie krwawić.",
+      "Nie usuwaj ciał obcych wbitych w ranę.",
+      "Gdy krwawienie ustanie — załóż opatrunek i nie zdejmuj go."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
+    ],
     "specific": false
   },
   {
@@ -1003,6 +1448,18 @@
       "złamanie otwarte"
     ],
     "related_conditions": [],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
+    ],
     "specific": true
   },
   {
@@ -1025,6 +1482,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Odciąż staw — nie chodź na skręconej nodze.",
+      "Przykładaj coś zimnego przez materiał, 10–15 minut co godzinę.",
+      "Trzymaj kończynę uniesioną.",
+      "Nie nastawiaj zwichniętego stawu samodzielnie."
+    ],
+    "specialist_actions": [
+      "Unieruchom staw, oceń krążenie obwodowe.",
+      "Nie nastawiaj w terenie bez wskazań."
+    ],
     "specific": false
   },
   {
@@ -1047,6 +1516,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj się, szczególnie przy bólu pleców lub karku.",
+      "Mów personelowi o każdej zmianie czucia lub ruchu."
+    ],
+    "specialist_actions": [
+      "Stabilizacja kręgosłupa przy podejrzeniu urazu rdzenia.",
+      "Oceń i zapisz poziom zaburzeń czucia i ruchu.",
+      "Monitoruj oddech (uraz szyjny)."
+    ],
     "specific": false
   },
   {
@@ -1081,6 +1561,18 @@
     "related_conditions": [
       "hemorrhagic_shock"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+      "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+      "Połóż się i wołaj personel."
+    ],
+    "specialist_actions": [
+      "Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+      "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+      "Oceń wstrząs, zapobiegaj hipotermii."
+    ],
     "specific": true
   },
   {
@@ -1103,6 +1595,16 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+      "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."
+    ],
+    "specialist_actions": [
+      "Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+      "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."
+    ],
     "specific": false
   },
   {
@@ -1135,6 +1637,18 @@
     "related_conditions": [
       "hemorrhagic_shock"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Uciskaj kikut lub załóż stazę wysoko i mocno, zapamiętaj godzinę.",
+      "Połóż się i wołaj personel.",
+      "Odciętą część zawiń w czysty, wilgotny materiał."
+    ],
+    "specialist_actions": [
+      "Natychmiast staza wysoko i mocno, zapisz godzinę.",
+      "Opatrunek na kikut, zabezpiecz odciętą część (wilgotno, chłodno, nie zamrażać).",
+      "Oceń wstrząs, zapobiegaj hipotermii, priorytet ewakuacji."
+    ],
     "specific": true
   },
   {
@@ -1157,6 +1671,18 @@
     "required_competency": "burn_care",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+      "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+      "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."
+    ],
+    "specialist_actions": [
+      "Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+      "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+      "Suchy jałowy opatrunek, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -1180,6 +1706,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Przejdź do ciepłego, osłoniętego miejsca, zdejmij mokre ubranie.",
+      "Ogrzewaj odmrożone miejsce ciepłem ciała (np. dłonie pod pachami).",
+      "Nie pocieraj, nie ogrzewaj przy ogniu ani gorącą wodą."
+    ],
+    "specialist_actions": [
+      "Hipotermia: izolacja od podłoża, usuń mokrą odzież, ogrzewanie bierne i czynne tułowia.",
+      "Odmrożenie: nie ogrzewaj, jeśli możliwe ponowne zamarznięcie; nie pocieraj.",
+      "Postępuj delikatnie z wychłodzonym pacjentem."
+    ],
     "specific": false
   },
   {
@@ -1202,6 +1740,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "umiarkowany",
+    "self_care_actions": [
+      "Przemyj ranę czystą wodą.",
+      "Załóż czysty opatrunek lub plaster.",
+      "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."
+    ],
+    "specialist_actions": [
+      "Oczyść i opatrz ranę.",
+      "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."
+    ],
     "specific": false
   },
   {
@@ -1225,6 +1774,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Uciskaj ranę czystym opatrunkiem lub materiałem, aż przestanie krwawić.",
+      "Nie usuwaj ciał obcych wbitych w ranę.",
+      "Gdy krwawienie ustanie — załóż opatrunek i nie zdejmuj go."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
+    ],
     "specific": false
   },
   {
@@ -1264,6 +1825,18 @@
     "related_conditions": [
       "hemorrhagic_shock"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
+    ],
     "specific": true
   },
   {
@@ -1286,6 +1859,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Odciąż staw — nie chodź na skręconej nodze.",
+      "Przykładaj coś zimnego przez materiał, 10–15 minut co godzinę.",
+      "Trzymaj kończynę uniesioną.",
+      "Nie nastawiaj zwichniętego stawu samodzielnie."
+    ],
+    "specialist_actions": [
+      "Unieruchom staw, oceń krążenie obwodowe.",
+      "Nie nastawiaj w terenie bez wskazań."
+    ],
     "specific": false
   },
   {
@@ -1308,6 +1893,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj się, szczególnie przy bólu pleców lub karku.",
+      "Mów personelowi o każdej zmianie czucia lub ruchu."
+    ],
+    "specialist_actions": [
+      "Stabilizacja kręgosłupa przy podejrzeniu urazu rdzenia.",
+      "Oceń i zapisz poziom zaburzeń czucia i ruchu.",
+      "Monitoruj oddech (uraz szyjny)."
+    ],
     "specific": false
   },
   {
@@ -1345,6 +1941,18 @@
     "related_conditions": [
       "hemorrhagic_shock"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Mocno uciskaj ranę obiema rękami lub kolanem — bez przerwy, aż przejmie personel.",
+      "Jeśli masz stazę i umiesz jej użyć — załóż wysoko na kończynie i zapamiętaj godzinę.",
+      "Połóż się i wołaj personel."
+    ],
+    "specialist_actions": [
+      "Staza wysoko i mocno na kończynie, zapisz godzinę; przy krwawieniu mimo stazy — druga powyżej.",
+      "Okolica węzłowa / szyja: tamponada gazą hemostatyczną i ucisk bezpośredni.",
+      "Oceń wstrząs, zapobiegaj hipotermii."
+    ],
     "specific": true
   },
   {
@@ -1367,6 +1975,16 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+      "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."
+    ],
+    "specialist_actions": [
+      "Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+      "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."
+    ],
     "specific": false
   },
   {
@@ -1402,6 +2020,18 @@
       "hemorrhagic_shock",
       "blast_injury"
     ],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Uciskaj kikut lub załóż stazę wysoko i mocno, zapamiętaj godzinę.",
+      "Połóż się i wołaj personel.",
+      "Odciętą część zawiń w czysty, wilgotny materiał."
+    ],
+    "specialist_actions": [
+      "Natychmiast staza wysoko i mocno, zapisz godzinę.",
+      "Opatrunek na kikut, zabezpiecz odciętą część (wilgotno, chłodno, nie zamrażać).",
+      "Oceń wstrząs, zapobiegaj hipotermii, priorytet ewakuacji."
+    ],
     "specific": true
   },
   {
@@ -1424,6 +2054,18 @@
     "required_competency": "burn_care",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+      "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+      "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."
+    ],
+    "specialist_actions": [
+      "Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+      "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+      "Suchy jałowy opatrunek, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -1449,6 +2091,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Przejdź do ciepłego, osłoniętego miejsca, zdejmij mokre ubranie.",
+      "Ogrzewaj odmrożone miejsce ciepłem ciała (np. dłonie pod pachami).",
+      "Nie pocieraj, nie ogrzewaj przy ogniu ani gorącą wodą."
+    ],
+    "specialist_actions": [
+      "Hipotermia: izolacja od podłoża, usuń mokrą odzież, ogrzewanie bierne i czynne tułowia.",
+      "Odmrożenie: nie ogrzewaj, jeśli możliwe ponowne zamarznięcie; nie pocieraj.",
+      "Postępuj delikatnie z wychłodzonym pacjentem."
+    ],
     "specific": false
   },
   {
@@ -1469,6 +2123,17 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "umiarkowany",
+    "self_care_actions": [
+      "Przemyj ranę czystą wodą.",
+      "Załóż czysty opatrunek lub plaster.",
+      "Na stłuczenie przyłóż coś zimnego przez materiał, na 10–15 minut."
+    ],
+    "specialist_actions": [
+      "Oczyść i opatrz ranę.",
+      "Wyklucz uraz głębszy (czucie, ruchomość, krążenie)."
+    ],
     "specific": false
   },
   {
@@ -1490,6 +2155,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Uciskaj ranę czystym opatrunkiem lub materiałem, aż przestanie krwawić.",
+      "Nie usuwaj ciał obcych wbitych w ranę.",
+      "Gdy krwawienie ustanie — załóż opatrunek i nie zdejmuj go."
+    ],
+    "specialist_actions": [
+      "Opanuj krwawienie: ucisk bezpośredni, opatrunek uciskowy.",
+      "Oceń głębokość, ciała obce, uszkodzenie struktur pod spodem.",
+      "Zabezpiecz ranę opatrunkiem."
+    ],
     "specific": false
   },
   {
@@ -1512,6 +2189,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "bridge",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj uszkodzoną częścią ciała i nie próbuj jej prostować.",
+      "Ułóż ją w wygodnej pozycji, podeprzyj zwiniętym ubraniem.",
+      "Jeśli widać kość — przykryj czystym materiałem, nie dotykaj."
+    ],
+    "specialist_actions": [
+      "Sprawdź tętno, czucie i ruch poniżej złamania — przed i po unieruchomieniu.",
+      "Unieruchom w pozycji zastanej (szyna), obejmując sąsiednie stawy.",
+      "Złamanie otwarte: opatrunek na ranę, nie wprowadzaj kości."
+    ],
     "specific": false
   },
   {
@@ -1532,6 +2221,16 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "none",
+    "self_care_max_severity": null,
+    "self_care_actions": [
+      "Nie ruszaj przygniecionej kończyny i nie próbuj jej sam uwolnić.",
+      "Wołaj personel — pogorszenie po uwolnieniu wymaga obserwacji."
+    ],
+    "specialist_actions": [
+      "Przed uwolnieniem rozważ stazę przy długotrwałym ucisku.",
+      "Po uwolnieniu monitoruj tętno i stan — ryzyko zespołu zmiażdżenia."
+    ],
     "specific": false
   },
   {
@@ -1554,6 +2253,18 @@
     "required_competency": "burn_care",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Chłodź oparzenie chłodną (nie lodowatą) bieżącą wodą — nie dłużej, niż potrzeba, uważaj na wychłodzenie.",
+      "Zdejmij pierścionki, zegarek, obcisłe ubranie z okolicy oparzenia, jeśli nie są przyklejone.",
+      "Nie przekłuwaj pęcherzy, nie smaruj niczym. Przykryj czystym, suchym materiałem."
+    ],
+    "specialist_actions": [
+      "Przerwij oparzenie, zdejmij biżuterię i odzież nieprzyklejoną.",
+      "Oszacuj powierzchnię oparzenia (reguła dziewiątek), sprawdź drogi oddechowe (osmalenia, chrypka).",
+      "Suchy jałowy opatrunek, zapobiegaj hipotermii."
+    ],
     "specific": false
   },
   {
@@ -1576,6 +2287,18 @@
     "required_competency": "tccc",
     "red_flags": [],
     "related_conditions": [],
+    "self_care_level": "self",
+    "self_care_max_severity": "lekki",
+    "self_care_actions": [
+      "Przejdź do ciepłego, osłoniętego miejsca, zdejmij mokre ubranie.",
+      "Ogrzewaj odmrożone miejsce ciepłem ciała (np. dłonie pod pachami).",
+      "Nie pocieraj, nie ogrzewaj przy ogniu ani gorącą wodą."
+    ],
+    "specialist_actions": [
+      "Hipotermia: izolacja od podłoża, usuń mokrą odzież, ogrzewanie bierne i czynne tułowia.",
+      "Odmrożenie: nie ogrzewaj, jeśli możliwe ponowne zamarznięcie; nie pocieraj.",
+      "Postępuj delikatnie z wychłodzonym pacjentem."
+    ],
     "specific": false
   }
 ]

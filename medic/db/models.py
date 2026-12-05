@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -110,6 +110,7 @@ class Patient(BaseModel):
     model_config = ConfigDict(validate_assignment=True, use_enum_values=True)
 
     id: str
+    name: Optional[str] = None                 # imię i nazwisko — główny sposób wyszukiwania pacjenta
     incident_id: Optional[str] = None
     # register_patient (LLM)
     raw_report: Optional[str] = None
@@ -183,7 +184,8 @@ class Staff(BaseModel):
 
     id: str
     name: str
-    role: str
+    role: str                          # opis roli (tekst z seed.json)
+    role_id: Optional[str] = None      # id roli z data/roles.json → możliwości
     competencies: list[str] = []
     current_load: int = 0
     max_load: int = 3
@@ -229,6 +231,7 @@ class RegisterPatientArgs(BaseModel):
     model_config = ConfigDict(use_enum_values=True)
 
     raw_report: str = Field(..., description="Oryginalny meldunek, słowo w słowo")
+    name: Optional[str] = Field(None, description="Imię i nazwisko poszkodowanego, jeśli padło w meldunku (np. 'Jan Kowalski', 'szer. Nowak'); null jeśli nieznane")
     description: Optional[str] = Field(None, description="Ten sam meldunek uporządkowany w 1–2 zdaniach")
     label: Optional[str] = Field(None, description="Krótka etykieta do rozpoznania osoby, np. 'mężczyzna ~60, niebieska kurtka'")
     age: Optional[int] = Field(None, description="Wiek w latach; przybliżony, jeśli podano np. 'około 60'")
@@ -258,13 +261,24 @@ class AllocateSuppliesArgs(BaseModel):
 
 class AssignSpecialistsArgs(BaseModel):
     """Przypisz pacjentów do personelu: najpierw RED, każdy do najmniej obciążonej osoby z kompetencją."""
-    patient_ids: Optional[list[str]] = Field(None, description="Konkretni pacjenci; null = wszyscy bez opieki")
+    patients: Optional[list[str]] = Field(None, description="Konkretni pacjenci — imię i nazwisko (albo samo nazwisko), opis lub ID; null = wszyscy bez opieki")
 
 
 class SelfCareProcedureArgs(BaseModel):
     """Instrukcja pierwszej pomocy dla czekającego pacjenta (bez leków i dawek), z cytatem źródła."""
-    patient_id: str = Field(..., description="ID pacjenta z rejestru")
+    patient: str = Field(..., description="Pacjent — imię i nazwisko (albo samo nazwisko), opis lub ID")
     question: Optional[str] = Field(None, description="Konkretne pytanie, jeśli pacjent o coś pyta")
+
+
+class PatientGuidanceArgs(BaseModel):
+    """Co zrobić z pacjentem: aktualne instrukcje z karty (działania dla personelu albo samopomoc dla
+    czekającego), czerwone flagi i świeży kod QR do zeskanowania telefonem. Użyj, gdy operator pyta
+    o konkretnego pacjenta, np. "co zrobić z Kowalskim", "instrukcje dla Anny Nowak", "daj QR dla tego z niebieską kurtką"."""
+    patient: str = Field(..., description="Pacjent — imię i nazwisko albo samo nazwisko (tak jak powiedział operator), "
+                                          "ewentualnie opis z etykiety lub ID typu P-0004")
+    audience: Literal["auto", "specialist", "patient"] = Field(
+        "auto", description="specialist = instrukcje dla personelu; patient = samopomoc dla czekającego; "
+                            "auto = wg stanu pacjenta (ma przydział → personel, czeka → pacjent)")
 
 
 def tool_schema(name: str, args_model: type[BaseModel]) -> dict:
@@ -284,6 +298,7 @@ TOOL_ARGS = {
     "allocate_supplies": AllocateSuppliesArgs,
     "assign_specialists": AssignSpecialistsArgs,
     "self_care_procedure": SelfCareProcedureArgs,
+    "patient_guidance": PatientGuidanceArgs,
 }
 
 

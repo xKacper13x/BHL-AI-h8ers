@@ -1,0 +1,6 @@
+# Rdzeń (baza, modele danych, triaż, przydziały)
+pydantic>=2
+
+# Kody QR z instrukcjami (PNG, czysty Python, działa offline) — bez tej paczki treść QR nadal działa,
+# nie powstaje tylko obrazek
+segno
