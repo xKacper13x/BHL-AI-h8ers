@@ -116,6 +116,11 @@ def build_card(args: RegisterPatientArgs, patient_id: str, *,
     vitals = {f: merged[f] for f in VITAL_FIELDS}
     vitals["injury_types"] = tags
     vitals["has_conditions"] = bool(args.conditions)
+    # oparzenie I stopnia (stopień "lekki", z meldunku albo z pewnego zdjęcia) to drobny uraz jak otarcie:
+    # chodzący ranny z samym takim oparzeniem może być ZIELONY (domyślny stopień oparzenia to umiarkowany)
+    if vitals.get("minor_injuries_only") is None and injuries and all(
+            i.type in ("minor_wound", "sprain") or (i.type == "burn" and i.severity == "lekki") for i in injuries):
+        vitals["minor_injuries_only"] = True
     tri = salt_triage(vitals)
     color = tri["color"]
     reason = list(tri["path"])

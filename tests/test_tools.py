@@ -341,3 +341,24 @@ def test_register_with_photo_keeps_operator_description(con):
     assert r.get("image")
     p = patient(con, "Ewa Lis")
     assert any(i.type == "burn" and str(getattr(i.region, "value", i.region)) == "upper_limb" for i in p.injuries)
+
+
+def test_yolo_class_mapping_matches_model():
+    pytest.importorskip("onnxruntime")
+    from PIL import Image
+    from medic.db.models import InjuryType, Region, Severity
+    from medic.vision import wound_classifier as W
+    _, names = W._backend(W.WOUND_MODEL)(Image.new("RGB", (224, 224), (200, 150, 120)))
+    assert set(names.values()) == set(W.CLASS_INFO)            # każda klasa modelu ma mapowanie
+    for info in W.CLASS_INFO.values():
+        InjuryType(info["type"])
+        Severity(info["severity"])
+    _, body = W._backend(W.BODY_MODEL)(Image.new("RGB", (224, 224), (200, 150, 120)))
+    assert set(body.values()) <= {r.value for r in Region}
+
+
+def test_first_degree_burn_walking_is_green(con):
+    r = register(con, "Ewa Lis, lekkie oparzenie ręki, chodzi, mówi", name="Ewa Lis",
+                 injuries=[{"type": "burn", "region": "upper_limb", "severity": "lekki"}],
+                 can_walk=True, breathing=True, mental_status="A")
+    assert r["triage_color"] == "GREEN"
