@@ -7,14 +7,16 @@
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import re
 import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
-from .tools import PUBLIC_REASON_ARG, dispatch_tool, get_tool_definitions, resolve_tool_approval
+from .tools import PUBLIC_REASON_ARG, analyze_photo_for_turn, dispatch_tool, extract_image_paths, get_tool_definitions, resolve_tool_approval
 
 
 @dataclass(frozen=True)
@@ -75,11 +77,31 @@ class Agent:
 
         if not messages:
             messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": user_text})
+
+        # Deterministyczne wykrycie i klasyfikacja zdjęcia rany PRZED wywołaniem LLM
+        tool_results: list[dict[str, Any]] = []
+        image_paths = extract_image_paths(user_text)
+        if len(image_paths) > 1:
+            msg = "W wiadomości wykryto kilka zdjęć. Wyślij proszę po jednym zdjęciu na każdego poszkodowanego w osobnych wiadomościach."
+            messages.append({"role": "user", "content": user_text})
+            messages.append({"role": "assistant", "content": msg})
+            self.trace({"type": "user", "text": user_text, "images": image_paths})
+            self.trace({"type": "final", "iteration": 0, "text": msg})
+            return AgentResult("success", 0, final_answer=msg, tool_results=tool_results)
+
+        detected_image = image_paths[0] if image_paths else None
+        llm_user_text = user_text
+        if detected_image:
+            emit(on_event, f"📷 Analiza zdjęcia (YOLO offline): {Path(detected_image).name}")
+            photo_res, prompt_note = analyze_photo_for_turn(detected_image)
+            self.trace({"type": "pre_vision", "image_path": detected_image, "result": photo_res})
+            tool_results.append({"tool": "classify_wound_photo", "args": {"image_path": detected_image}, "result": photo_res})
+            llm_user_text = f"{user_text}\n\n{prompt_note}"
+
+        messages.append({"role": "user", "content": llm_user_text})
         self.trace({"type": "user", "text": user_text})
 
         tools = get_tool_definitions()
-        tool_results: list[dict[str, Any]] = []
 
         for iteration in range(1, self.config.max_iterations + 1):
             # 1. Zapytaj model
@@ -111,6 +133,7 @@ class Agent:
                     user_text,
                     dry_run_register=(confirm_proposal is not None),
                     evidence=evidence,
+                    image_path=detected_image,
                 )
                 if confirm_proposal is not None:
                     try:
@@ -149,11 +172,18 @@ def safe_dispatch(
     raw_report: str = "",
     dry_run_register: bool = False,
     evidence: str = "",
+    image_path: str | None = None,
 ) -> dict[str, Any]:
     """Narzędzie nigdy nie wywala pętli - błąd wraca do modelu jako wynik."""
     try:
-        result = dispatch_tool(name, args, raw_report=raw_report,
-                               dry_run_register=dry_run_register, evidence=evidence)
+        result = dispatch_tool(
+            name,
+            args,
+            raw_report=raw_report,
+            dry_run_register=dry_run_register,
+            evidence=evidence,
+            image_path=image_path,
+        )
     except Exception as exc:
         print(f"[medic] tool {name} crashed: {exc!r}", file=sys.stderr)
         return {"ok": False, "error": f"Narzędzie {name} zgłosiło błąd: {exc}"}

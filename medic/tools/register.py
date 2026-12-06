@@ -137,7 +137,6 @@ def _build_parameters() -> dict:
     if isinstance(inj_items, dict) and isinstance(inj_items.get("properties"), dict):
         inj_items["properties"].pop("note", None)
     props["patient_id"] = {"type": ["string", "null"], "description": PATIENT_ID_HINT}
-    props["image_path"] = {"type": ["string", "null"], "description": IMAGE_PATH_HINT}
     props[REASON_ARG] = {
         "type": "string",
         "description": "Jedno krótkie zdanie, po co wywołujesz narzędzie.",

@@ -26,8 +26,11 @@ Narzędzia widoczne dla LLM:
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import re
+import sys
+from pathlib import Path
 from typing import Any
 
 from medic.db import db as _db
@@ -141,6 +144,66 @@ def _drop_unconfirmed(args: dict[str, Any], evidence: str) -> list[str]:
 
 
 # =============================================================================
+# 0b. Deterministyczne wykrywanie i klasyfikacja zdjęć przed wywołaniem LLM
+# =============================================================================
+
+_MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*<([^>\n]+)>\s*\)|!\[[^\]]*\]\(\s*([^)\s\n]+)\s*\)")
+_AT_IMAGE_RE = re.compile(r"@(?:file:)?([^\s<>\"']+\.(?:jpg|jpeg|png|webp|bmp))", re.IGNORECASE)
+_QUOTED_IMAGE_RE = re.compile(r"[\"']([^\"'\n]+\.(?:jpg|jpeg|png|webp|bmp))[\"']", re.IGNORECASE)
+_PLAIN_IMAGE_RE = re.compile(r"(?:^|(?<=[\s:(]))((?:[A-Za-z]:[\\/]|[~./\\]|[A-Za-z0-9_-]+[\\/])[^\s<>\"')]*?\.(?:jpg|jpeg|png|webp|bmp))(?=$|[\s,;.!?)\]])", re.IGNORECASE)
+
+
+def extract_image_paths(text: str) -> list[str]:
+    """Wyciąga unikalne ścieżki do obrazów z wiadomości (linki JetBrains Air, @ścieżki, zwykłe ścieżki)."""
+    if not text:
+        return []
+    from medic.vision.wound_classifier import resolve_image
+
+    raw_candidates: list[str] = []
+    for m in _MD_IMAGE_RE.finditer(text):
+        raw_candidates.append((m.group(1) or m.group(2) or "").strip())
+    for m in _AT_IMAGE_RE.finditer(text):
+        raw_candidates.append(m.group(1).strip())
+    for m in _QUOTED_IMAGE_RE.finditer(text):
+        raw_candidates.append(m.group(1).strip())
+    for m in _PLAIN_IMAGE_RE.finditer(text):
+        raw_candidates.append(m.group(1).strip())
+
+    unique: list[str] = []
+    seen_keys: set[str] = set()
+    for cand in raw_candidates:
+        if not cand:
+            continue
+        resolved = resolve_image(cand)
+        canonical = str(resolved) if resolved is not None else re.sub(r"^@(?:file:)?", "", cand.strip("<>\"' "))
+        key = canonical.lower()
+        if key not in seen_keys:
+            seen_keys.add(key)
+            unique.append(canonical)
+    return unique
+
+
+def analyze_photo_for_turn(image_path: str) -> tuple[dict[str, Any], str]:
+    """Uruchamia klasyfikator YOLO offline przed LLM i zwraca (wynik_dict, notatka_do_promptu)."""
+    with contextlib.redirect_stdout(sys.stderr):
+        res = call(_classify_wound_photo_mod.NAME, {"image_path": image_path}, None)
+    if res.get("error"):
+        note = f"[ANALIZA ZDJĘCIA ({Path(image_path).name})]: {res.get('text', res['error'])}"
+        return res, note
+    sug = res.get("injury_suggestion") or {}
+    finding_pl = (res.get("injury_pl") or {}).get("rodzaj") or res.get("label_pl") or res.get("label") or "rana"
+    conf_pct = f"{res.get('confidence', 0):.0%}"
+    low_txt = " (NIEPEWNE - zaznacz, że ocena zdjęcia jest niepewna i dopytaj operatora)" if res.get("low_confidence") else ""
+    note = (
+        f"[AUTOMATYCZNA ANALIZA ZDJĘCIA YOLO OFFLINE ({Path(image_path).name})]: "
+        f"rozpoznano '{finding_pl}' (pewność {conf_pct}){low_txt}. "
+        f"Przy wywołaniu register_patient przekaż w injuries: "
+        f'{{"type": "{sug.get("type", "other")}", "severity": "{sug.get("severity", "umiarkowany")}"}} '
+        f"(okolicę wpisz tylko jeśli operator podał ją słownie)."
+    )
+    return res, note
+
+# =============================================================================
 # 1. Narzędzia NAME / ARGS / run(args, con)
 # =============================================================================
 
@@ -237,13 +300,12 @@ def _with_reason(definition: dict) -> dict:
 
 
 def get_tool_definitions() -> list[dict]:
-    """Narzędzia dla LLM (bez duplikatów nazw)."""
+    """Narzędzia dla LLM (bez duplikatów nazw; classify_wound_photo działa automatycznie w agent.py)."""
     defs = [_register.TOOL_DEFINITION, _get_triage_status_mod.TOOL_DEFINITION,
             _get_resource_status_mod.TOOL_DEFINITION,
             _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
             _manage_inventory_mod.TOOL_DEFINITION,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
-            tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS),
             tool_schema(_relieve_staff_mod.NAME, _relieve_staff_mod.ARGS),
             RELEASE_PATIENT_DEFINITION]
     return [_with_reason(d) for d in defs]
@@ -293,10 +355,13 @@ def _dispatch(
     raw_report: str | None,
     dry_run_register: bool = False,
     evidence: str | None = None,
+    image_path: str | None = None,
 ) -> dict[str, Any]:
     args = {k: v for k, v in (args or {}).items() if k != PUBLIC_REASON_ARG}
     if name == "register_patient":
         report = raw_report or args.pop("raw_report", None) or ""
+        if image_path and not args.get("image_path"):
+            args["image_path"] = image_path
         dropped = _drop_unconfirmed(args, evidence or report)
         result = _register.handle(args, con=con, raw_report=report, dry_run=dry_run_register)
         if dropped and isinstance(result, dict):
@@ -355,12 +420,29 @@ def dispatch_tool(
     raw_report: str | None = None,
     dry_run_register: bool = False,
     evidence: str | None = None,
+    image_path: str | None = None,
 ) -> dict[str, Any]:
     """Wywołanie narzędzia przez agenta. Zmiany w bazie są tylko propozycjami (dry_run) — zatwierdza operator."""
     if con is not None:
-        return _dispatch(name, args, con, raw_report, dry_run_register=dry_run_register, evidence=evidence)
+        return _dispatch(
+            name,
+            args,
+            con,
+            raw_report,
+            dry_run_register=dry_run_register,
+            evidence=evidence,
+            image_path=image_path,
+        )
     own = _db.connect()
     try:
-        return _dispatch(name, args, own, raw_report, dry_run_register=dry_run_register, evidence=evidence)
+        return _dispatch(
+            name,
+            args,
+            own,
+            raw_report,
+            dry_run_register=dry_run_register,
+            evidence=evidence,
+            image_path=image_path,
+        )
     finally:
         own.close()
