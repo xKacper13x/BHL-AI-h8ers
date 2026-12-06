@@ -92,7 +92,17 @@ def apply_proposal(con, patient_id: str, actor: str = "operator") -> dict:
     prop = json.loads(row["proposal"])
     if prop["type"] != "assign":
         raise ValueError(f"Propozycja dla {patient_id} to samopomoc, nie przydział")
+    from medic.tools.specialists import capacity_violation
     assign_patient(con, patient_id, prop["staff_id"], actor=actor)
+    problem = capacity_violation(con, prop["staff_id"])
+    if problem:   # twardy limit: cofnij przydział, nigdy nie przeładowujemy personelu
+        with con:
+            con.execute("UPDATE patients SET assigned_staff_id = NULL, status = ? WHERE id = ?",
+                        (PatientStatus.WAITING.value, patient_id))
+            con.execute("UPDATE staff SET current_load = MAX(current_load - 1, 0) WHERE id = ?",
+                        (prop["staff_id"],))
+            audit(con, actor, "patient.unassign", {"patient": patient_id, "reason": problem})
+        raise ValueError(f"Przydział odrzucony: {problem}")
     with con:
         con.execute("UPDATE patients SET proposal = NULL WHERE id = ?", (patient_id,))
         audit(con, actor, "proposal.accept", {"patient": patient_id, "staff": prop["staff_id"]})

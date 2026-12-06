@@ -17,6 +17,11 @@ Kontrakt (zgodnie z medic/db/db.py, models.py, constants.py, register.py i suppl
         (np. RED) brakuje wolnego specjalisty, przejmuje on slot od już przypisanego pacjenta
         o niższym priorytecie (np. GREEN), który trafia do ponownego przydziału lub kolejki
         oczekujących (self_care_procedure);
+      * GWARANCJE: (1) nikt nie dostaje pacjenta ponad pojemność ani max_load - sprawdza plan,
+        siatka [LIMIT] i transakcja zapisu (rollback); (2) jeśli KTOKOLWIEK na dyżurze, komu rola
+        na to pozwala, ma miejsce, pacjent zostaje przydzielony (kompetencja to preferencja,
+        siatka bezpieczeństwa po pętli); (3) ŻÓŁTY / ZIELONY trafia do lekarza tylko wtedy,
+        gdy żaden nie-lekarz nie może go wziąć;
       * kto się nie zmieści -> status 'waiting' + self_care_patient_ids dla toola self_care_procedure.
   - zapis:  dry_run=True  -> wyłącznie patients.proposal["specialist"] (bez nadpisywania
                              patients.proposal["supplies"]) + wpis w audit_log
@@ -429,6 +434,114 @@ def _plan(
     def _fits(sid: str, color: TriageColor) -> bool:
         return _units(sid) + COLOR_UNITS[color] <= CAPACITY_UNITS
 
+    def _is_doctor(st: Staff) -> bool:
+        return (st.role_id or "") in DOCTOR_ROLE_IDS
+
+    def _fits_hard(sid: str, color: TriageColor) -> bool:
+        """TWARDY limit: nigdy ponad pojemność (1 CZERWONY / 2 ŻÓŁTYCH / 3 ZIELONYCH) ani ponad max_load."""
+        st = staff_by_id[sid]
+        if not st.on_duty:
+            return False
+        if _units(sid) + COLOR_UNITS[color] > CAPACITY_UNITS:
+            return False
+        return _sim_load(sid) + 1 <= max(1, st.max_load or CAPACITY_UNITS)
+
+    def _tiers(pid: str) -> list[list[Staff]]:
+        """Kandydaci w kolejności preferencji. Twardy warunek: dyżur + zakres roli (staff_can_handle).
+        Kompetencja to preferencja, nie blokada: jeśli nikt kompetentny nie ma miejsca, bierze ktoś,
+        komu rola na to pozwala - pacjent nie zostaje bez opieki tylko dlatego, że brakuje kodu kompetencji.
+        CZERWONY: właściwa grupa lekarzy -> rola bez podziału -> druga grupa lekarzy.
+        ŻÓŁTY / ZIELONY: najpierw nie-lekarze; lekarz bierze lżejszego pacjenta tylko, gdy nikt inny nie może."""
+        pt = patient_by_id[pid]
+        req = req_of[pid]
+        assignable = [st for st in on_duty_staff if staff_can_handle(st, pt)]
+        competent = [st for st in assignable if staff_matches_requirement(st, req)]
+        others = [st for st in assignable if not staff_matches_requirement(st, req)]
+        if color_of[pid] is TriageColor.RED:
+            return [[st for st in grp if red_tier(st, pt) == t] for grp in (competent, others) for t in (0, 1, 2)]
+        return [[st for st in competent if not _is_doctor(st)], [st for st in others if not _is_doctor(st)],
+                [st for st in competent if _is_doctor(st)], [st for st in others if _is_doctor(st)]]
+
+    def _try_free(pid: str, grp: list[Staff]) -> str | None:
+        color = color_of[pid]
+        free = [st for st in grp if _fits_hard(st.id, color)]
+        if not free:
+            return None
+        chosen = min(free, key=lambda st: _staff_score(st, _sim_load(st.id), color))
+        held_by_staff[chosen.id].add(pid)
+        sim_assigned_to[pid] = chosen.id
+        return chosen.id
+
+    def _try_preempt(pid: str, grp: list[Staff]) -> str | None:
+        """Zwalnia miejsce, odbierając pacjentów o NIŻSZYM priorytecie (wracają do kolejki)."""
+        color = color_of[pid]
+        need = COLOR_UNITS[color]
+        best: tuple[tuple, Staff, list[str]] | None = None
+        for st in grp:
+            free = CAPACITY_UNITS - _units(st.id)
+            lower = sorted(
+                [x for x in held_by_staff[st.id]
+                 if color_of.get(x) is not None and TRIAGE_ORDER[color_of[x]] > TRIAGE_ORDER[color]],
+                key=lambda x: (-TRIAGE_ORDER[color_of[x]], patient_by_id[x].created_at or "", x),
+            )
+            victims: list[str] = []
+            for v in lower:
+                if free >= need:
+                    break
+                victims.append(v)
+                free += COLOR_UNITS[color_of[v]]
+            if free < need or not victims:
+                continue
+            if _sim_load(st.id) - len(victims) + 1 > max(1, st.max_load or CAPACITY_UNITS):
+                continue
+            cost = (len(victims), -sum(TRIAGE_ORDER[color_of[v]] for v in victims),
+                    _staff_score(st, _sim_load(st.id) - len(victims), color))
+            if best is None or cost < best[0]:
+                best = (cost, st, victims)
+        if best is None:
+            return None
+        _, chosen, victims = best
+        for v in victims:
+            held_by_staff[chosen.id].remove(v)
+            sim_assigned_to[v] = None
+            preempted_by[v] = (pid, color)
+            if v not in queue_ids[idx_ref[0]:]:
+                queue_ids.append(v)
+        held_by_staff[chosen.id].add(pid)
+        sim_assigned_to[pid] = chosen.id
+        queue_ids[idx_ref[0]:] = sorted(queue_ids[idx_ref[0]:], key=_queue_sort_key)
+        return chosen.id
+
+    def _place(pid: str, allow_preempt: bool) -> str | None:
+        tiers = [g for g in _tiers(pid) if g]
+        if color_of[pid] is TriageColor.RED:
+            # właściwy lekarz ma pierwszeństwo nawet kosztem wywłaszczenia lżejszych pacjentów
+            for grp in tiers:
+                sid = _try_free(pid, grp) or (allow_preempt and _try_preempt(pid, grp)) or None
+                if sid:
+                    return sid
+            return None
+        # ŻÓŁTY / ZIELONY: najpierw ktokolwiek wolny (w kolejności preferencji), dopiero potem wywłaszczenie
+        for grp in tiers:
+            sid = _try_free(pid, grp)
+            if sid:
+                return sid
+        if allow_preempt:
+            for grp in tiers:
+                sid = _try_preempt(pid, grp)
+                if sid:
+                    return sid
+        return None
+
+    def _note_choice(pid: str, sid: str) -> None:
+        st, pt = staff_by_id[sid], patient_by_id[pid]
+        if not staff_matches_requirement(st, req_of[pid]):
+            warnings.append(f"[KOMPETENCJA] {pid}: nikt z kompetencją '{req_of[pid]}' nie ma miejsca - "
+                            f"przydział do {st.name} (zakres roli pozwala)")
+        if color_of[pid] is TriageColor.RED and red_tier(st, pt) == 2:
+            warnings.append(f"[GRUPA] {pid} (RED, {red_domain(pt)}): brak dostępnego lekarza "
+                            f"z właściwej grupy - przydział awaryjny do {sid}")
+
     def _queue_sort_key(pid: str) -> tuple[int, str, str]:
         pt = patient_by_id[pid]
         return (TRIAGE_ORDER[color_of[pid]], pt.created_at or "", pt.id)
@@ -438,80 +551,17 @@ def _plan(
     preempted_by: dict[str, tuple[str, TriageColor]] = {}
     unmatched_ids: list[str] = []
 
-    idx = 0
-    while idx < len(queue_ids):
-        pid = queue_ids[idx]
-        idx += 1
+    idx_ref = [0]
+    while idx_ref[0] < len(queue_ids):
+        pid = queue_ids[idx_ref[0]]
+        idx_ref[0] += 1
         p_color = color_of[pid]
         req = req_of[pid]
 
-        all_matching = [s for s in on_duty_staff
-                        if staff_matches_requirement(s, req) and staff_can_handle(s, patient_by_id[pid])]
-        # CZERWONY: najpierw lekarze z właściwej grupy (uraz / internistyczny), potem pozostali;
-        # w każdej grupie: wolne miejsce, a jeśli brak - wywłaszczenie niższego priorytetu
-        if p_color is TriageColor.RED:
-            tiers = [[s for s in all_matching if red_tier(s, patient_by_id[pid]) == t] for t in (0, 1, 2)]
-        else:
-            tiers = [all_matching]
-        placed = False
-        for tier_no, matching_on_duty in enumerate(tiers):
-            if not matching_on_duty:
-                continue
-            free_candidates = [s for s in matching_on_duty if _fits(s.id, p_color)]
-            if free_candidates:
-                chosen = min(free_candidates, key=lambda s: _staff_score(s, _sim_load(s.id), p_color))
-                held_by_staff[chosen.id].add(pid)
-                sim_assigned_to[pid] = chosen.id
-                placed = True
-
-            if not placed:
-                # Brak wolnych miejsc — wywłaszczamy pacjentów o NIŻSZYM priorytecie, aż zwolni się dość jednostek
-                # (dla CZERWONEGO trzeba całej osoby: zwalniamy jej ZIELONYCH/ŻÓŁTYCH, którzy wracają do kolejki)
-                best_plan: tuple[tuple, Staff, list[str]] | None = None
-                if preempt and matching_on_duty:
-                    need = COLOR_UNITS[p_color]
-                    for s in matching_on_duty:
-                        free = CAPACITY_UNITS - _units(s.id)
-                        lower = sorted(
-                            [x for x in held_by_staff[s.id]
-                             if color_of.get(x) is not None and TRIAGE_ORDER[color_of[x]] > TRIAGE_ORDER[p_color]],
-                            # najpierw najniższy priorytet, przy remisie najpóźniej zarejestrowany (FIFO dla starszych)
-                            key=lambda x: (-TRIAGE_ORDER[color_of[x]], patient_by_id[x].created_at or "", x),
-                            reverse=False,
-                        )
-                        victims: list[str] = []
-                        for v in lower:
-                            if free >= need:
-                                break
-                            victims.append(v)
-                            free += COLOR_UNITS[color_of[v]]
-                        if free < need or not victims:
-                            continue
-                        # najmniej wywłaszczonych, potem jak najniższy ich priorytet, potem najlepszy kandydat
-                        cost = (len(victims), -sum(TRIAGE_ORDER[color_of[v]] for v in victims),
-                                _staff_score(s, _sim_load(s.id) - len(victims), p_color))
-                        if best_plan is None or cost < best_plan[0]:
-                            best_plan = (cost, s, victims)
-
-                if best_plan is not None:
-                    _, chosen_staff, victims = best_plan
-                    for victim_id in victims:
-                        held_by_staff[chosen_staff.id].remove(victim_id)
-                        sim_assigned_to[victim_id] = None
-                        preempted_by[victim_id] = (pid, p_color)
-                        # wywłaszczony pacjent wraca do kolejki — może trafić do innej wolnej osoby
-                        queue_ids.append(victim_id)
-                    held_by_staff[chosen_staff.id].add(pid)
-                    sim_assigned_to[pid] = chosen_staff.id
-                    queue_ids[idx:] = sorted(queue_ids[idx:], key=_queue_sort_key)
-                    placed = True
-            if placed:
-                if tier_no == 2:
-                    warnings.append(f"[GRUPA] {pid} (RED, {red_domain(patient_by_id[pid])}): brak dostępnego lekarza "
-                                    f"z właściwej grupy - przydział awaryjny do {sim_assigned_to[pid]}")
-                break
-
-        if placed:
+        pt = patient_by_id[pid]
+        placed_sid = _place(pid, allow_preempt=preempt)
+        if placed_sid is not None:
+            _note_choice(pid, placed_sid)
             continue
         unmatched_ids.append(pid)
 
@@ -533,7 +583,8 @@ def _plan(
             cur_cost = _staff_score(staff_by_id[cur_sid], _sim_load(cur_sid) - 1, p_color)[0]
             better = [
                 s for s in on_duty_staff
-                if s.id != cur_sid and staff_matches_requirement(s, req) and _fits(s.id, p_color)
+                if s.id != cur_sid and staff_matches_requirement(s, req) and _fits_hard(s.id, p_color)
+                and not (p_color is not TriageColor.RED and _is_doctor(s) and not _is_doctor(staff_by_id[cur_sid]))
                 and staff_can_handle(s, patient_by_id[pid])
                 and (p_color is not TriageColor.RED
                      or red_tier(s, patient_by_id[pid]) <= red_tier(staff_by_id[cur_sid], patient_by_id[pid]))
@@ -547,6 +598,32 @@ def _plan(
                 improved = True
     if improvement_rounds > 1:
         warnings.append(f"[OPT] pętla poprawek: {improvement_rounds - 1} przebieg(i) z przesunięciami")
+
+    # Siatka bezpieczeństwa 1: nikt, kogo KTOKOLWIEK może wziąć, nie zostaje w kolejce.
+    # Powtarzamy, aż nic się nie zmienia (bez wywłaszczania - tylko wolne miejsca).
+    in_queue = set(queue_ids)
+    for _ in range(len(in_queue) + 1):
+        changed = False
+        for pid in sorted((x for x in in_queue if sim_assigned_to.get(x) is None), key=_queue_sort_key):
+            sid = _place(pid, allow_preempt=False)
+            if sid:
+                _note_choice(pid, sid)
+                changed = True
+        if not changed:
+            break
+
+    # Siatka bezpieczeństwa 2: twarda kontrola pojemności. Nowy przydział, który przepełniłby osobę,
+    # jest cofany (najpierw najniższy priorytet) - nigdy nie proponujemy pracy obłożonemu personelowi.
+    for st in all_staff:
+        new_here = sorted([x for x in held_by_staff[st.id] if x in color_of
+                           and patient_by_id[x].assigned_staff_id != st.id],
+                          key=_queue_sort_key, reverse=True)
+        while new_here and (_units(st.id) > CAPACITY_UNITS or not st.on_duty
+                            or _sim_load(st.id) > max(1, st.max_load or CAPACITY_UNITS)):
+            x = new_here.pop(0)
+            held_by_staff[st.id].remove(x)
+            sim_assigned_to[x] = None
+            warnings.append(f"[LIMIT] {x}: cofnięto przydział do {st.name} - przekroczyłby pojemność")
 
     # Zbuduj wynik: nowe/zmienione przypisania, wywłaszczenia do kolejki i lista oczekujących
     assignments: list[dict[str, Any]] = []
@@ -608,11 +685,11 @@ def _plan(
             if not in_scope:
                 continue
 
-            has_any_capable = any(staff_matches_requirement(s, req) for s in on_duty_staff)
+            has_any_capable = any(staff_can_handle(s, p) for s in on_duty_staff)
             reason = (
-                f"brak personelu na dyżurze z kompetencją '{req}'"
+                "brak personelu na dyżurze, którego rola obejmuje ten przypadek"
                 if not has_any_capable
-                else f"brak wolnych miejsc u personelu z kompetencją '{req}'"
+                else "cały uprawniony personel ma pełne obłożenie"
             )
             if old_sid is not None:
                 by_info = preempted_by.get(pid)
@@ -776,6 +853,40 @@ def _backup_before_write(con: sqlite3.Connection) -> str | None:
     return str(target)
 
 
+def staff_units_db(con: sqlite3.Connection, staff_id: str) -> int:
+    """Zajęte jednostki pojemności osoby wg bazy (aktywni pacjenci z assigned_staff_id)."""
+    rows = con.execute(
+        "SELECT triage_color FROM patients WHERE assigned_staff_id = ? AND status NOT IN (?, ?)",
+        (staff_id, PatientStatus.EVACUATED.value, PatientStatus.DECEASED.value),
+    ).fetchall()
+    units = 0
+    for r in rows:
+        try:
+            units += COLOR_UNITS.get(TriageColor(str(r[0]).upper()), UNTRIAGED_UNITS) if r[0] else UNTRIAGED_UNITS
+        except ValueError:
+            units += UNTRIAGED_UNITS
+    return units
+
+
+def capacity_violation(con: sqlite3.Connection, staff_id: str) -> str | None:
+    """Opis naruszenia limitu (pojemność 6 jednostek, max_load, dyżur) albo None, gdy wszystko w normie."""
+    st = con.execute("SELECT name, on_duty, max_load FROM staff WHERE id = ?", (staff_id,)).fetchone()
+    if st is None:
+        return f"nie ma personelu {staff_id}"
+    if not st["on_duty"]:
+        return f"{st['name']} nie jest na dyżurze"
+    units = staff_units_db(con, staff_id)
+    if units > CAPACITY_UNITS:
+        return f"{st['name']} miałby obłożenie {round(100 * units / CAPACITY_UNITS)}% (limit 100%)"
+    count = con.execute(
+        "SELECT COUNT(*) FROM patients WHERE assigned_staff_id = ? AND status NOT IN (?, ?)",
+        (staff_id, PatientStatus.EVACUATED.value, PatientStatus.DECEASED.value),
+    ).fetchone()[0]
+    if count > max(1, st["max_load"] or CAPACITY_UNITS):
+        return f"{st['name']} miałby {count} pacjentów (limit {st['max_load']})"
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Commit (after operator approval via session/request_permission)
 # ---------------------------------------------------------------------------
@@ -895,6 +1006,13 @@ def apply_assignments(
                     "patient.assign",
                     {"patient": pid, "staff": sid, "backup": backup},
                 )
+
+            # Krok 4: twarda kontrola po zapisie - jeśli ktokolwiek byłby przeładowany
+            # (np. stan bazy zmienił się od propozycji), cała transakcja jest wycofywana.
+            for sid in sorted({a["staff_id"] for a in assignments}):
+                problem = capacity_violation(c, sid)
+                if problem:
+                    raise ValueError(f"Przydział odrzucony: {problem}. Uruchom assign_specialists ponownie.")
 
     return backup
 

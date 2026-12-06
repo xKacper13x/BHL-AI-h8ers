@@ -30,6 +30,7 @@ MODEL_PATH = VISION_DIR / f"{WOUND_MODEL}.pt"
 ONNX_PATH = VISION_DIR / f"{WOUND_MODEL}.onnx"
 LOW_CONFIDENCE = 0.55        # poniżej: wynik rany tylko jako podpowiedź, agent ma dopytać
 BODY_LOW_CONFIDENCE = 0.6    # poniżej: okolicy nie podpowiadamy jako pewnej
+CROP_MAX_FRACTION = 0.5      # content_crop: przycinamy tylko, gdy zdjęcie zajmuje < 50% obrazu
 
 # Klasa modelu -> nazwa po polsku + propozycja obrażenia w słowniku zespołu (InjuryType + stopień)
 CLASS_INFO = {
@@ -181,7 +182,9 @@ def content_crop(img, block: int = 8):
     k = block * f
     ys, xs = [c[0] for c in best], [c[1] for c in best]
     box = (min(xs) * k, min(ys) * k, min(img.size[0], (max(xs) + 1) * k), min(img.size[1], (max(ys) + 1) * k))
-    if (box[2] - box[0]) * (box[3] - box[1]) >= 0.9 * img.size[0] * img.size[1]:
+    # przycinamy tylko, gdy zdjęcie zajmuje najwyżej połowę obrazu (typowy zrzut ekranu);
+    # przy większym obszarze to raczej zwykłe zdjęcie z jasnym tłem - zostawiamy całe
+    if (box[2] - box[0]) * (box[3] - box[1]) >= CROP_MAX_FRACTION * img.size[0] * img.size[1]:
         return img
     return img.crop(box)
 
