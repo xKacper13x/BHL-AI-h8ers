@@ -611,7 +611,9 @@ def patient_display(p) -> str:
 
 
 def next_patient_id(con) -> str:
-    n = con.execute("SELECT COUNT(*) FROM patients").fetchone()[0] + 1
+    n = con.execute(
+        "SELECT COALESCE(MAX(CAST(SUBSTR(id, 3) AS INTEGER)), 0) + 1 FROM patients WHERE id GLOB 'P-[0-9]*'"
+    ).fetchone()[0]
     return f"P-{n:04d}"
 
 

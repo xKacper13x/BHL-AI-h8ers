@@ -99,7 +99,12 @@ class Agent:
                 args = {k: v for k, v in call.args.items() if k != PUBLIC_REASON_ARG}
                 emit(on_event, f"🔧 {call.name}" + (f": {reason}" if isinstance(reason, str) and reason.strip() else ""))
 
-                result = safe_dispatch(call.name, args, user_text)
+                result = safe_dispatch(
+                    call.name,
+                    args,
+                    user_text,
+                    dry_run_register=(confirm_proposal is not None),
+                )
                 if confirm_proposal is not None:
                     try:
                         result = resolve_tool_approval(call.name, result, confirm_proposal)
@@ -131,10 +136,15 @@ class Agent:
 # =============================================================================
 
 
-def safe_dispatch(name: str, args: dict[str, Any], raw_report: str = "") -> dict[str, Any]:
+def safe_dispatch(
+    name: str,
+    args: dict[str, Any],
+    raw_report: str = "",
+    dry_run_register: bool = False,
+) -> dict[str, Any]:
     """Narzędzie nigdy nie wywala pętli - błąd wraca do modelu jako wynik."""
     try:
-        result = dispatch_tool(name, args, raw_report=raw_report)
+        result = dispatch_tool(name, args, raw_report=raw_report, dry_run_register=dry_run_register)
     except Exception as exc:
         print(f"[medic] tool {name} crashed: {exc!r}", file=sys.stderr)
         return {"ok": False, "error": f"Narzędzie {name} zgłosiło błąd: {exc}"}

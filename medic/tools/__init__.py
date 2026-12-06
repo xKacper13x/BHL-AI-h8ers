@@ -134,11 +134,17 @@ def _ids_from_names(con, values) -> tuple[list[str] | None, list[str]]:
     return ids or None, problems
 
 
-def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> dict[str, Any]:
+def _dispatch(
+    name: str,
+    args: dict[str, Any],
+    con,
+    raw_report: str | None,
+    dry_run_register: bool = False,
+) -> dict[str, Any]:
     args = {k: v for k, v in (args or {}).items() if k != PUBLIC_REASON_ARG}
     if name == "register_patient":
         report = raw_report or args.pop("raw_report", None) or ""
-        return _register.handle(args, con=con, raw_report=report)
+        return _register.handle(args, con=con, raw_report=report, dry_run=dry_run_register)
     if name == "assign_specialists":
         names = args.pop("patients", None)
         if names:
@@ -159,12 +165,18 @@ def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> d
     return {"ok": False, "error": f"Nieznane narzędzie: {name}"}
 
 
-def dispatch_tool(name: str, args: dict[str, Any], con=None, raw_report: str | None = None) -> dict[str, Any]:
+def dispatch_tool(
+    name: str,
+    args: dict[str, Any],
+    con=None,
+    raw_report: str | None = None,
+    dry_run_register: bool = False,
+) -> dict[str, Any]:
     """Wywołanie narzędzia przez agenta. Zmiany w bazie są tylko propozycjami (dry_run) — zatwierdza operator."""
     if con is not None:
-        return _dispatch(name, args, con, raw_report)
+        return _dispatch(name, args, con, raw_report, dry_run_register=dry_run_register)
     own = _db.connect()
     try:
-        return _dispatch(name, args, own, raw_report)
+        return _dispatch(name, args, own, raw_report, dry_run_register=dry_run_register)
     finally:
         own.close()

@@ -1,5 +1,6 @@
 """
 Obsługa zatwierdzania propozycji operatora (Human-in-the-loop) dla:
+  - register_patient   (utworzenie karty poszkodowanego lub aktualizacja triażu / priorytetu ewakuacji)
   - allocate_supplies  (wydanie zasobów z magazynu wg triażu SALT)
   - manage_inventory   (ręczne wydanie / dostawa / korekta stanu magazynu)
   - assign_specialists (przydział i wywłaszczenia personelu medycznego)
@@ -13,9 +14,13 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from medic.constants import INJURY_TYPE_PL
 from medic.db import db as _db
+from medic.db.models import TRIAGE_PL, Patient
 from medic.tools.manage_inventory import apply_inventory_change
 from medic.tools.specialists import apply_assignments
 from medic.tools.supplies import apply_allocation
@@ -35,6 +40,30 @@ def _connection(con: sqlite3.Connection | None) -> Iterator[sqlite3.Connection]:
         own.close()
 
 
+def _backup_before_write(con: sqlite3.Connection) -> str | None:
+    """Kopia zapasowa bazy przed zapisem zatwierdzonej karty pacjenta (pomija :memory:)."""
+    db_row = con.execute("PRAGMA database_list").fetchone()
+    db_file = db_row[2] if db_row and len(db_row) > 2 else ""
+    if not db_file:
+        return None
+
+    version = con.execute("PRAGMA user_version").fetchone()[0]
+    src_path = Path(db_file).resolve()
+    if src_path == _db.DB_PATH.resolve():
+        return str(_db._backup(con, version))
+
+    backup_dir = src_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    target = backup_dir / f"medic_v{version}_{stamp}.db"
+    dst = sqlite3.connect(target)
+    try:
+        con.backup(dst)
+    finally:
+        dst.close()
+    return str(target)
+
+
 def extract_proposal(tool_name: str, result: dict[str, Any]) -> tuple[str, str] | None:
     """
     Jeśli wynik narzędzia zawiera niezatwierdzoną propozycję zmian w bazie,
@@ -42,6 +71,46 @@ def extract_proposal(tool_name: str, result: dict[str, Any]) -> tuple[str, str] 
     """
     if not isinstance(result, dict) or result.get("ok") is False:
         return None
+
+    if tool_name == "register_patient" and result.get("pending_approval") is True:
+        reg = result.get("pending_registration") or {}
+        pdata = reg.get("patient") or {}
+        pid = result.get("patient_id") or pdata.get("id") or "?"
+        who = pdata.get("name") or pdata.get("label") or "nieznany"
+        color = result.get("triage_color") or pdata.get("triage_color") or "?"
+        color_pl = TRIAGE_PL.get(color, str(color))
+        prev_color = reg.get("previous_triage_color")
+        is_new = bool(reg.get("is_new", True))
+
+        injuries = pdata.get("injuries") or []
+        inj_parts = [
+            f"{INJURY_TYPE_PL.get(i.get('type', ''), i.get('type', ''))}"
+            + (f" ({i['region']})" if i.get("region") else "")
+            for i in injuries
+        ]
+        inj_parts += [f"stan: {c}" for c in (pdata.get("conditions") or [])]
+        inj_txt = ", ".join(inj_parts) if inj_parts else "brak opisanych obrażeń"
+
+        if is_new:
+            title = f"Zatwierdź utworzenie karty pacjenta {pid} [{color}]"
+            header = "Nowa karta poszkodowanego:"
+        else:
+            transition = f"{prev_color} -> {color}" if prev_color and prev_color != color else str(color)
+            title = f"Zatwierdź aktualizację karty pacjenta {pid} [{transition}]"
+            header = "Aktualizacja karty poszkodowanego:"
+
+        lines = [
+            header,
+            f"• Pacjent: {who} ({pid})",
+            f"• Triaż SALT: {color} ({color_pl}) | Ewakuacja: {pdata.get('evac_priority') or '-'} | Kompetencja: {pdata.get('required_role') or '-'}",
+            f"• Obrażenia/stany: {inj_txt}",
+        ]
+        if pdata.get("triage_reason"):
+            lines.append(f"• Powód: {pdata['triage_reason']}")
+        if pdata.get("raw_report"):
+            snippet = str(pdata["raw_report"]).replace("\n---\n", " / ")
+            lines.append(f"• Meldunek: {snippet[:200]}")
+        return (title, "\n".join(lines))
 
     if tool_name == "allocate_supplies" and result.get("dry_run") is True:
         granted_rows = [a for a in result.get("allocations", []) if a.get("granted")]
@@ -120,6 +189,25 @@ def commit_proposal(
 ) -> dict[str, Any]:
     """Zapisuje zatwierdzoną przez operatora propozycję w bazie (backup + transakcja + audyt)."""
     out = dict(result)
+    if tool_name == "register_patient":
+        reg = out.pop("pending_registration", None) or {}
+        out.pop("pending_approval", None)
+        pdata = reg.get("patient")
+        if not pdata:
+            raise ValueError("Brak danych karty pacjenta do zatwierdzenia")
+        patient = Patient.model_validate(pdata)
+        audit_payload = dict(reg.get("audit_payload") or {})
+        with _connection(con) as c:
+            backup = _backup_before_write(c)
+            _db.save_patient(c, patient, actor=actor)
+            with c:
+                _db.audit(c, actor, "register_patient", {**audit_payload, "backup": backup})
+        out["dry_run"] = False
+        out["approved"] = True
+        out["backup_path"] = backup
+        out["approval_note"] = "Zatwierdzone przez operatora — karta pacjenta została zapisana w bazie."
+        return out
+
     if tool_name == "allocate_supplies":
         backup = apply_allocation(out, con=con, actor=actor)
         out["dry_run"] = False
@@ -156,10 +244,38 @@ def reject_proposal(
     con: sqlite3.Connection | None = None,
     actor: str = "operator",
 ) -> dict[str, Any]:
-    """Czyści odrzuconą propozycję z patients.proposal i zapisuje ślad w audit_log."""
+    """Czyści odrzuconą propozycję z bazy i zapisuje ślad w audit_log."""
     out = dict(result)
     with _connection(con) as c:
         with c:
+            if tool_name == "register_patient":
+                reg = out.pop("pending_registration", None) or {}
+                out.pop("pending_approval", None)
+                pid = out.get("patient_id")
+                is_new = bool(reg.get("is_new", True))
+                # Jeśli wcześniej powstał roboczy szkic needs_info (triage_color IS NULL), usuwamy go przy odrzuceniu nowej karty
+                if pid and reg.get("had_draft"):
+                    c.execute("DELETE FROM patients WHERE id = ? AND triage_color IS NULL", (pid,))
+                _db.audit(
+                    c,
+                    actor,
+                    "patient.reject",
+                    {
+                        "patient_id": pid,
+                        "is_new": is_new,
+                        "proposed_triage_color": out.get("triage_color"),
+                    },
+                )
+                return {
+                    "ok": False,
+                    "approved": False,
+                    "status": "rejected",
+                    "patient_id": pid,
+                    "approval_note": (
+                        f"Odrzucone przez operatora — {'nowa karta' if is_new else 'aktualizacja karty'} "
+                        f"pacjenta {pid} nie została zapisana w bazie."
+                    ),
+                }
             if tool_name == "allocate_supplies":
                 pids = [a["patient_id"] for a in out.get("allocations", [])]
                 _clear_proposal_key(c, pids, "supplies")

@@ -237,7 +237,13 @@ def _summary(p: Patient) -> str:
     return f"{p.id}{label}: {color.upper()}{role}. Powód: {p.triage_reason}"
 
 
-def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
+def handle(
+    args: dict[str, Any],
+    *,
+    con,
+    raw_report: str,
+    dry_run: bool = False,
+) -> dict[str, Any]:
     if not isinstance(args, dict):
         return {"ok": False, "error": "Argumenty muszą być obiektem JSON."}
     args = dict(args)
@@ -285,11 +291,13 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
         if note not in old_notes:
             patient = patient.model_copy(update={"notes": f"{old_notes}\n{note}".strip()})
 
-    # 5. zapis (zawsze — także niepełna karta, żeby nic nie przepadło).
-    #    Niepełna karta = triage_color NULL ("nieoceniony"); assign_specialists ma takie pomijać.
-    #    db.save_patient sam zapisuje wpis "patient.save" w dzienniku audytowym.
-    db.save_patient(con, patient)
-    _db_audit(con, {
+    # 5. zapis:
+    #    - dla niepełnej karty (needs_info, triage_color NULL) zapisujemy roboczy szkic,
+    #      żeby kolejna odpowiedź operatora trafiła pod to samo patient_id;
+    #    - dla gotowej karty: przy dry_run=True zwracamy propozycję do zatwierdzenia przez
+    #      operatora (session/request_permission w ACP / potwierdzenie w chat.py);
+    #      przy dry_run=False zapisujemy od razu (np. wywołania skryptowe / smoke_test).
+    audit_payload = {
         "action": "update" if existing else "create",
         "patient_id": patient_id,
         "triage_color": patient.triage_color,
@@ -297,11 +305,12 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
         "discrepancies": [d["field"] for d in discrepancies],
         "raw_report": raw_report,
         "image": image,
-    })
+    }
 
-    # 6. odpowiedź
     image_info = {"image": _image_summary(image)} if image else {}
     if needs_info:
+        db.save_patient(con, patient)
+        _db_audit(con, audit_payload)
         question = discrepancies[0]["question"] if discrepancies else question_for(missing)
         return {
             "ok": False,
@@ -309,13 +318,51 @@ def handle(args: dict[str, Any], *, con, raw_report: str) -> dict[str, Any]:
             "patient_id": patient_id,
             "missing": missing + [d["field"] for d in discrepancies],
             "question": question,
-            "note": f"Karta {patient_id} zapisana, ale wymaga uzupełnienia. Zadaj operatorowi pytanie, "
+            "note": f"Karta {patient_id} zapisana jako szkic, wymaga uzupełnienia. Zadaj operatorowi pytanie, "
                     f"a odpowiedź przekaż z patient_id='{patient_id}'.",
             **image_info,
         }
+
+    is_first_finalization = existing is None or existing.triage_color is None
+    if dry_run:
+        with con:
+            db.audit(
+                con,
+                "agent",
+                "patient.propose",
+                {
+                    "patient_id": patient_id,
+                    "is_new": is_first_finalization,
+                    "triage_color": patient.triage_color,
+                    "previous_triage_color": existing.triage_color if existing else None,
+                    "evac_priority": patient.evac_priority,
+                },
+            )
+        return {
+            "ok": True,
+            "dry_run": True,
+            "pending_approval": True,
+            "status": "registered" if is_first_finalization else "updated",
+            "patient_id": patient_id,
+            "triage_color": patient.triage_color,
+            "evac_priority": patient.evac_priority,
+            "summary": _summary(patient),
+            "pending_registration": {
+                "patient": patient.model_dump(mode="json"),
+                "audit_payload": audit_payload,
+                "is_new": is_first_finalization,
+                "had_draft": existing is not None and existing.triage_color is None,
+                "previous_triage_color": existing.triage_color if existing else None,
+            },
+            **image_info,
+        }
+
+    db.save_patient(con, patient)
+    _db_audit(con, audit_payload)
+
     return {
         "ok": True,
-        "status": "registered" if not existing else "updated",
+        "status": "registered" if is_first_finalization else "updated",
         "patient_id": patient_id,
         "triage_color": patient.triage_color,
         "evac_priority": patient.evac_priority,
