@@ -1,4 +1,4 @@
-"""Serwer ACP: łączy JetBrains Air z pętlą agenta medyka (w tym zgody session/request_permission)."""
+"""Serwer ACP: łączy JetBrains Air z pętlą agenta medyka."""
 from __future__ import annotations
 
 import asyncio
@@ -13,28 +13,15 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")  # przed importem klienta - IDE uruchamia nas z innego cwd
 
-from acp import (
-    PROTOCOL_VERSION,
-    Agent as AcpAgent,
-    InitializeResponse,
-    NewSessionResponse,
-    PromptResponse,
-    run_agent,
-)
+from acp import PROTOCOL_VERSION, Agent as AcpAgent, InitializeResponse, NewSessionResponse, PromptResponse, run_agent
 from acp.interfaces import Client
-from acp.schema import (
-    AgentMessageChunk,
-    ContentToolCallContent,
-    PermissionOption,
-    TextContentBlock,
-    ToolCallProgress,
-    ToolCallStart,
-    ToolCallUpdate,
-)
+from acp.schema import AgentMessageChunk, TextContentBlock
 
 from medic.agent import Agent, AgentConfig
+from medic.db import db as _db
 from medic.llm_client import OpenAIModelClient
 from medic.prompts import SYSTEM_PROMPT
+from medic.tools.specialists import assign_specialists as _assign_specialists
 
 
 def log(msg: str) -> None:
@@ -43,6 +30,17 @@ def log(msg: str) -> None:
 
 def prompt_text(prompt: list[Any]) -> str:
     return "\n".join(b.text for b in prompt if isinstance(getattr(b, "text", None), str))
+
+
+def proposed_assignments(result) -> list[dict[str, Any]]:
+    """Propozycje przydziału z tej tury (dry_run) - ostatnia propozycja dla danego pacjenta wygrywa."""
+    found: dict[str, dict[str, Any]] = {}
+    for tr in result.tool_results:
+        r = tr.get("result") or {}
+        if tr.get("tool") == "assign_specialists" and r.get("ok") and r.get("dry_run"):
+            for a in r.get("assignments", []):
+                found[a["patient_id"]] = a
+    return list(found.values())
 
 
 class MedicAcpAgent(AcpAgent):
@@ -56,7 +54,6 @@ class MedicAcpAgent(AcpAgent):
             ),
         )
         self.sessions: dict[str, list[dict[str, Any]]] = {}
-        self.permission_timeout = float(os.getenv("MEDIC_PERMISSION_TIMEOUT", "300"))
 
     def on_connect(self, conn: Client) -> None:
         self._conn = conn
@@ -70,58 +67,69 @@ class MedicAcpAgent(AcpAgent):
         log(f"new session {session_id}")
         return NewSessionResponse(session_id=session_id)
 
+    async def cancel(self, session_id: str, **kwargs: Any) -> None:
+        log(f"cancel {session_id} (ignorowane)")
+
     async def _send(self, session_id: str, text: str) -> None:
         await self._conn.session_update(
             session_id=session_id,
             update=AgentMessageChunk(content=TextContentBlock(text=text)),
         )
 
-    async def _ask_permission(self, session_id: str, tool_name: str, title: str, summary: str) -> bool:
-        """Wysyła session/request_permission do JetBrains Air przed zapisem magazynu lub przydziału."""
-        tool_call_id = f"perm_{uuid4().hex[:10]}"
-        content = [ContentToolCallContent(content=TextContentBlock(text=summary))]
+    # ------------------------------------------------------------------
+    # Zgoda operatora (ACP session/request_permission)
+    # ------------------------------------------------------------------
+    async def _ask_permission(self, session_id: str, title: str) -> bool:
+        from acp.schema import PermissionOption, ToolCallUpdate
+        try:
+            resp = await self._conn.request_permission(
+                session_id=session_id,
+                tool_call=ToolCallUpdate(tool_call_id=uuid4().hex, title=title),
+                options=[
+                    PermissionOption(option_id="approve", name="Zatwierdź", kind="allow_once"),
+                    PermissionOption(option_id="reject", name="Odrzuć", kind="reject_once"),
+                ],
+            )
+        except Exception as exc:
+            log(f"permission error: {exc!r}")
+            await self._send(session_id, f"\n\n⚠️ Nie udało się poprosić o zgodę: {exc}")
+            return False
+        outcome = getattr(resp, "outcome", None)
+        log(f"permission outcome: {outcome!r}")
+        option = getattr(outcome, "option_id", None) or getattr(getattr(outcome, "root", None), "option_id", None)
+        return option == "approve"
 
-        await self._conn.session_update(
-            session_id=session_id,
-            update=ToolCallStart(
-                tool_call_id=tool_call_id,
-                title=title,
-                name=tool_name,
-                kind="edit",
-                status="pending",
-                content=content,
-            ),
-        )
+    async def _approve_assignments(self, session_id: str, history: list[dict[str, Any]], result) -> None:
+        proposed = proposed_assignments(result)
+        if not proposed:
+            return
+        lines = [f"{a['patient_id']} ({a['triage_color']}) → {a['staff_name']}, {a['staff_role']}" for a in proposed]
+        approved = await self._ask_permission(session_id, "Zatwierdź przydział personelu: " + "; ".join(lines))
+        ids = [a["patient_id"] for a in proposed]
 
-        resp = await self._conn.request_permission(
-            session_id=session_id,
-            tool_call=ToolCallUpdate(
-                tool_call_id=tool_call_id,
-                title=title,
-                name=tool_name,
-                kind="edit",
-                status="pending",
-                content=content,
-            ),
-            options=[
-                PermissionOption(option_id="approve", name="Zatwierdź", kind="allow_once"),
-                PermissionOption(option_id="reject", name="Odrzuć", kind="reject_once"),
-            ],
-        )
+        if approved:
+            try:
+                # przeliczenie z aktualnym stanem bazy + zapis (kopia zapasowa, transakcja, audyt jako 'operator')
+                res = await asyncio.to_thread(_assign_specialists, patient_ids=ids, dry_run=False, actor="operator")
+                done = [f"- {a['patient_id']} → {a['staff_name']} ({a['staff_role']})" for a in res.get("assignments", [])]
+                waiting = [f"- {w['patient_id']}: czeka – {w['reason']}" for w in res.get("waiting", [])]
+                msg = "✅ **Zatwierdzono przydział:**\n" + "\n".join(done + waiting or ["- bez zmian"])
+            except Exception as exc:
+                log(f"apply error: {exc!r}")
+                msg = f"⚠️ Nie zapisano przydziału: {exc}"
+        else:
+            con = _db.connect()
+            try:
+                with con:
+                    _db.audit(con, "operator", "specialists.reject", {"patients": ids})
+            finally:
+                con.close()
+            msg = "❌ **Operator odrzucił przydział.** Pacjenci zostają w kolejce: " + ", ".join(ids)
 
-        outcome = resp.outcome
-        approved = getattr(outcome, "outcome", None) == "selected" and getattr(outcome, "option_id", None) == "approve"
-        log(f"permission {tool_name} ({tool_call_id}) -> approved={approved}")
+        history.append({"role": "assistant", "content": msg})  # agent wie o decyzji w kolejnych turach
+        await self._send(session_id, "\n\n" + msg)
 
-        await self._conn.session_update(
-            session_id=session_id,
-            update=ToolCallProgress(
-                tool_call_id=tool_call_id,
-                status="completed" if approved else "failed",
-            ),
-        )
-        return approved
-
+    # ------------------------------------------------------------------
     async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> PromptResponse:
         user_text = prompt_text(prompt)
         log(f"prompt: {user_text}")
@@ -136,31 +144,19 @@ class MedicAcpAgent(AcpAgent):
             except Exception as exc:
                 log(f"send error: {exc!r}")
 
-        def confirm_proposal(tool_name: str, title: str, summary: str) -> bool:
-            future = asyncio.run_coroutine_threadsafe(
-                self._ask_permission(session_id, tool_name, title, summary),
-                loop,
-            )
-            try:
-                return bool(future.result(timeout=self.permission_timeout))
-            except Exception as exc:
-                log(f"permission error ({tool_name}): {exc!r}")
-                return False
-
+        result = None
         try:
-            result = await asyncio.to_thread(
-                self.agent.run,
-                history,
-                user_text,
-                on_event,
-                confirm_proposal,
-            )
+            result = await asyncio.to_thread(self.agent.run, history, user_text, on_event)
             answer = result.final_answer or f"⚠️ Nie udało się: {result.reason}"
         except Exception as exc:
             log(f"agent crashed: {exc!r}")
             answer = f"⚠️ Błąd agenta: {exc}"
 
         await self._send(session_id, answer)
+
+        if result is not None:
+            await self._approve_assignments(session_id, history, result)
+
         return PromptResponse(stop_reason="end_turn")
 
 
