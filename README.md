@@ -1,227 +1,209 @@
-# BHL-AI-h8ters
+# FieldMedic (`BHL-AI-h8ers`)
 
-## Baza danych — uruchomienie lokalne
+**Offline AI assistant for mass-casualty triage (SALT) and field hospital resource coordination**, built for the **12th BEST Hacking League** (AI track — Crisis Management).
 
-Agent korzysta z lokalnej bazy **SQLite** (plik `data/medic.db`). Nie trzeba instalować żadnego serwera bazy — SQLite jest wbudowany w Pythona. Baza zakłada się sama przy pierwszym uruchomieniu, a migracje wykonują się automatycznie.
+FieldMedic connects to **JetBrains Air** over the **Agent Client Protocol (ACP / `stdio`)** or runs directly in the terminal (`scripts/chat.py`) and can display information in a browser dashboard. All clinical logic, triage scoring, specialist & supply allocation, wound image classification (YOLO ONNX), SQLite persistence, audit logging, and QR card generation run **100% locally without Internet access**.
 
-### Wymagania
+> Detailed technical architecture, anti-hallucination guardrails, clinical modules, and database schema are documented in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-- Python **3.10+**
-- biblioteka `pydantic` (modele danych)
-- opcjonalnie `segno` (kody QR z instrukcjami — bez niej treść QR działa, nie powstaje tylko PNG)
+---
 
-### 1. Środowisko (jednorazowo)
+## Key Capabilities
 
-Z katalogu głównego repozytorium:
+- **SALT Mass-Casualty Triage (`RED` / `YELLOW` / `GREEN` / `BLACK`)**: Deterministic clinical algorithm (`medic/logic/salt_triage.py`) with automatic Polish keyword consistency checks, differential diagnosis warnings, and zero parameter guessing (missing vital signs produce concise numbered follow-up questions).
+- **Deterministic Post-Triage Pipeline & Markdown Cards**: The local LLM is used strictly as a Polish natural-language-to-JSON extractor. Once a patient is classified, Python deterministically executes the right workflow (`RED`/`YELLOW` -> specialist + supplies + fallback QR; `GREEN` -> self-care + red flags + QR + supplies without wasting doctors; `BLACK` -> no staff/supplies allocated) and renders clean Markdown cards (`medic/render.py`).
+- **Human-in-the-Loop Approvals (ACP & CLI)**: Every state-changing action — patient registration/update, specialist assignment/preemption, supply allocation, and manual inventory adjustment — requires explicit operator approval (`session/request_permission` `[Zatwierdź] / [Odrzuć]` in JetBrains Air or `[T/n]` in CLI) and creates a SQLite backup before writing.
+- **Offline Wound Photo Classification (YOLO11 ONNX)**: Image paths attached in JetBrains Air or CLI are detected and classified deterministically *before* the LLM runs (`data/vision/wound_cls_yolo11s_v2.onnx`, CPU-only via `onnxruntime`). Low-confidence predictions trigger an operator verification question instead of silently injecting an unconfirmed injury.
+- **Offline QR Cards with Auto-Refresh**: Self-contained UTF-8 (ECI) QR codes (`data/qr/*.png`) readable by phone cameras with zero network access — separate profiles for **specialists** (clinical actions, ICD-10, red flags) and **patients** (self-care/bridge steps, red flags, live assignment status). Re-generated automatically when a specialist is assigned or preempted (`RED > YELLOW`).
+- **Unified Status & Exportable Reports (Markdown / CSV for Excel)**: Single `get_status` tool covering triage queue (`overview`), patient card & **MIST** handover report (`patient`), doctor/staff load & availability (`staff`), warehouse stock & shortages (`inventory`), and report exports to `data/reports/` (`.md` / `.csv`).
+- **Tamper-Evident Audit Log ("Black Box")**: Every action (proposals, approvals, rejections, triage decisions) is recorded in SQLite `audit_log` with a **SHA-256 hash chain** (`verify_audit`), alongside JSONL runtime traces in `logs/trace.jsonl`.
 
-**Windows (PowerShell)**
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
+---
 
-**Linux / macOS**
+## Quick Start
+
+### 1. Environment Setup (one-time)
+
+Requires **Python 3.10+**.
+
+**macOS / Linux:**
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-> Jeśli PowerShell blokuje aktywację skryptu: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
 
-### 2. Polski słownik ICD-10 (jednorazowo, wymaga Internetu)
+> If PowerShell blocks script activation: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
+### 2. Local Model Setup (Offline Mode — Ollama)
+
+Install [Ollama](https://ollama.com/) and pull the recommended Polish-capable model (fits in ~4.7 GB RAM):
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+Create a `.env` file in the repository root:
+
+```env
+# --- Offline mode (recommended for hackathon / no Internet) ---
+OPENAI_BASE_URL=http://localhost:11434/v1
+OPENAI_MODEL=qwen2.5:7b
+OPENAI_API_KEY=ollama
+OPENAI_TIMEOUT_SECONDS=120
+
+# --- Paths ---
+MEDIC_DB_PATH=data/medic.db
+MEDIC_DOCS_DIR=data/tccc
+MEDIC_LOG_DIR=logs
+
+# --- Agent ---
+MEDIC_MAX_ITERATIONS=6
+```
+
+> **Optional cloud mode (OpenAI API):** If you omit `OPENAI_BASE_URL` and provide `OPENAI_API_KEY=sk-...` with e.g. `OPENAI_MODEL=gpt-5-mini`, `medic/llm_client.py` automatically routes to `https://api.openai.com/v1` and disables `temperature` for reasoning models.
+
+### 3. Initialize Database & Verify Offline Readiness
+
+The SQLite database (`data/medic.db`, WAL mode) auto-initializes and runs migrations on first connection. You can also initialize or reset it manually (e.g. before a demo):
+
+```bash
+python -m medic.db          # initialize / run migrations + load seed & ICD-10
+python -m medic.db --reset  # wipe data/medic.db and re-seed from scratch
+```
+
+Verify full offline readiness (best run with Wi-Fi turned off):
+
+```bash
+python scripts/check_offline.py
+```
+
+*(Optional, one-time with Internet)* Refresh the official Polish ICD-10 dictionary (`data/icd10_pl.csv`, already committed in the repo):
 ```bash
 python scripts/import_icd10_pl.py
 ```
 
-Skrypt pobiera **oficjalny polski słownik ICD-10** (Centrum e-Zdrowia, portal dane.gov.pl) i zapisuje go w `data/icd10_pl.csv`.
-Przy wgrywaniu do bazy każdy kod urazu (S00–T98) dostaje komórkę macierzy okolica × rodzaj — np. `S72.0 Złamanie szyjki kości udowej` → `lower_limb` / `fracture`.
+---
 
-**Plik CSV commitujemy** — dzięki temu pozostali członkowie zespołu i sam agent działają już bez Internetu.
+## Running FieldMedic
 
-Jeśli pobieranie się nie uda, skrypt wypisze link. Pobierz plik w przeglądarce, zapisz jako `data/raw/ICD10_PL.xml`
-i uruchom skrypt ponownie (albo wskaż plik: `python scripts/import_icd10_pl.py --file ścieżka/do/pliku.xml`).
+### Option A: JetBrains Air (ACP Server — Primary Interface)
 
-### 3. Utworzenie bazy i migracje
+Configure an ACP agent in JetBrains Air pointing to the repository virtual environment:
+- **Command:** `/path/to/BHL-AI-h8ers/.venv/bin/python`
+- **Arguments:** `-m medic`
+- **Working directory:** `/path/to/BHL-AI-h8ers`
+
+The ACP server (`medic/acp_server.py`) communicates over `stdio` (all logs go strictly to `stderr`).
+
+### Option B: Interactive Terminal CLI
 
 ```bash
-python -m medic.db
+python scripts/chat.py
 ```
 
-Polecenie:
-1. tworzy `data/medic.db`, jeśli nie istnieje,
-2. wykonuje wszystkie brakujące migracje (przed każdą zmianą schematu robi kopię w `data/backups/`),
-3. wgrywa dane startowe: personel i sprzęt (`data/seed.json`), polski słownik ICD-10 (`data/icd10_pl.csv`), komórki macierzy urazów z objawami (`data/injury_cells.json`).
+Supports full tool execution, deterministic Markdown output, and `[T/n]` operator approvals in the terminal.
 
-Przykładowy wynik:
-```
-Baza: medic.db | schemat v3 | personel: 8 | magazyn: 16 | ICD-10: 10586 (urazy w macierzy: 838) | komórki macierzy: 62 | role: 6
-  BRAK: Opatrunek hydrożelowy na oparzenia — 7/8 szt
-```
+### Option C: Live Read-Only Triage Board (Optional)
 
-**Reset bazy** (usuwa dane i zakłada od nowa — np. przed każdą prezentacją albo po zmianie migracji):
 ```bash
-python -m medic.db --reset
+python -m medic.dashboard              # http://localhost:8000
+python -m medic.dashboard --port 8080  # custom port
 ```
 
-> Nie trzeba uruchamiać tego ręcznie przed startem agenta — każde `connect()` w kodzie samo wykonuje migracje i wgrywa dane startowe.
+Reads the same SQLite WAL database every 3 seconds without blocking agent writes.
 
-### Praca bez Internetu (wymóg zadania)
+### Option D: Standalone Offline QR Generator
 
-W trakcie działania **nic nie łączy się z Internetem**: baza to lokalny plik SQLite, słowniki (ICD-10, role, stany, macierz urazów) leżą w repo w `data/`, triaż, przydziały i kody QR liczą się lokalnie. Jedyne połączenie sieciowe to `localhost` (lokalny model w Ollamie).
-Internet jest potrzebny tylko **raz, przy przygotowaniu** — do instalacji paczek i pobrania modeli.
-
-**Przygotowanie (z Internetem, przed odcięciem):**
 ```bash
-pip install -r requirements.txt                       # biblioteki
-pip download -r requirements.txt -d vendor/wheels     # paczki instalacyjne na zapas (np. na pendrive / inny laptop)
-ollama pull <model>                                   # modele językowe — muszą być pobrane wcześniej
+python -m medic.logic.qr_card Kowalski                   # auto: specialist if assigned, else patient
+python -m medic.logic.qr_card "Jan Kowalski" --dla patient
+python -m medic.logic.qr_card P-0001 --terminal          # render QR in terminal
 ```
 
-**Instalacja na komputerze bez Internetu** (z wcześniej pobranych paczek):
+---
+
+## Agent Tools
+
+| Tool | Purpose | Approval Required |
+|---|---|---|
+| `register_patient` | Register or update a casualty, run SALT triage, keyword/photo consistency checks, ICD-10 & injury matrix lookup | Yes (when finalized) |
+| `get_status` | Unified read & export tool: `overview` (SALT queue), `patient` (card + MIST report), `staff` (free/busy doctors), `inventory` (stock & shortages), `export` (`markdown` / `csv`) | No (read-only) |
+| `assign_specialists` | Match `RED`/`YELLOW` casualties to qualified, least-loaded staff; supports `RED > YELLOW` preemption and auto-refreshes QR codes | Yes |
+| `allocate_supplies` | Match medical supplies from inventory to casualty injuries/triage priority with low-stock warnings | Yes |
+| `patient_guidance` | Generate/refresh specialist or patient self-care instructions, red flags, and offline UTF-8 QR PNG | No |
+| `manage_inventory` | Record manual stock issue (`use`), restock (`restock`), or correction (`set`) | Yes |
+| `relieve_staff` | Suggest handing off `YELLOW`/`GREEN` patients from overloaded/fatigued doctors and rotating rested staff | No (proposal) |
+| `release_patient` | Mark casualty `evacuated` or `deceased` and free assigned staff capacity | Direct action |
+| *(pre-LLM)* `classify_wound_photo` | Runs automatically in Python before LLM when a photo path is detected (with JetBrains Air duplicate attachment deduplication) | Automatic |
+
+---
+
+## Scanning Offline QR Codes
+
+QR codes store plain UTF-8 text (with ECI marker, up to ~1200 chars) directly inside the matrix — no URLs, no server, no Internet required.
+
+- **iPhone (offline):** The default Camera app tries to search plain text in Safari. Create a 3-step shortcut in Apple **Shortcuts**:
+  1. **Scan QR or Barcode**
+  2. **Get Text from Input**
+  3. **Quick Look** -> Add to Home Screen (e.g. *"Patient Scanner"*).
+- **Android (offline):** Use an offline QR scanner (e.g. **Binary Eye** or built-in Samsung scanner; avoid Google Lens).
+
+---
+
+## Offline Packaging (Zero-Internet Machine)
+
+Before disconnecting from the network:
+```bash
+pip download -r requirements.txt -d vendor/wheels
+ollama pull qwen2.5:7b
+```
+On the offline machine (same OS & Python version):
 ```bash
 pip install --no-index --find-links vendor/wheels -r requirements.txt
 ```
-> Paczki są pobierane dla systemu, na którym uruchomiono `pip download` — przygotuj je na tym samym systemie (Windows/Linux) i wersji Pythona, co komputer docelowy.
 
-**Sprawdzenie gotowości** — najlepiej przy wyłączonym Wi-Fi:
-```bash
-python scripts/check_offline.py
-```
-Skrypt sprawdza biblioteki, pliki danych, bazę i cały przepływ (rejestracja → triaż SALT → przydział → kod QR) na kopii bazy w pamięci, a na końcu, czy działa lokalny serwer Ollama. Wynik `GOTOWE DO PRACY OFFLINE` = można prezentować bez sieci.
+---
 
-### 4. Użycie w kodzie
+## Repository Layout
 
-```python
-from medic.db import connect, get_patient, save_patient, triage_board, available_staff
-
-con = connect()                      # migracje + dane startowe wykonują się automatycznie
-for p in triage_board(con):          # kolejka: RED → YELLOW → GREEN, potem wg czasu
-    print(p["id"], p["triage_color"], p["label"])
-```
-
-Rejestracja pacjenta (rdzeń narzędzia `register_patient`):
-```python
-from medic.db import connect, next_patient_id, save_patient
-from medic.db.models import RegisterPatientArgs
-from medic.logic.card import build_card
-
-con = connect()
-args = RegisterPatientArgs(raw_report="leży, noga urwana, tryska krew", can_walk=False, breathing=True,
-                           severe_bleeding=True, injuries=[{"type": "amputation", "region": "lower_limb"}])
-patient, missing = build_card(args, next_patient_id(con), con)   # SALT, komórka macierzy, kody ICD-10
-save_patient(con, patient)
-# missing = lista pól, o które agent powinien dopytać (np. ["mental_status", "perfusion"])
+```text
+medic/
+├── __main__.py              # ACP server entry point (`python -m medic`)
+├── acp_server.py            # JetBrains Air ACP server + request_permission HITL
+├── agent.py                 # Tool loop, pre-LLM YOLO vision, deterministic post-triage pipeline
+├── llm_client.py            # OpenAI Responses API client (Ollama & OpenAI) + rolling context cap
+├── prompts.py               # Compact Polish system prompt for JSON extraction
+├── render.py                # Deterministic Markdown card & tool output renderer
+├── constants.py             # Shared enums (TriageColor, InjuryType, PatientStatus, etc.)
+├── dashboard.py             # Optional read-only HTTP triage board (stdlib only)
+├── db/                      # SQLite WAL persistence, migrations, Pydantic models, SHA-256 audit
+├── logic/                   # SALT triage, injury matrix, consistency, differential, self-care, QR
+├── tools/                   # Agent tools + Human-in-the-loop approvals.py
+└── vision/                  # Offline ONNX/YOLO wound & body-region classifiers
+data/                        # Seed staff/inventory, roles, injury cells, conditions, ICD-10 PL, ONNX models
+docs/
+├── ARCHITECTURE.md          # Full technical documentation
+└── wound_model/             # YOLO training metrics & confusion matrices
+scripts/                     # chat.py (CLI), check_offline.py, import_icd10_pl.py, smoke_test.py
 ```
 
-### Narzędzia agenta (`medic/tools/`)
+---
 
-| Narzędzie | Kiedy agent je wywołuje | Co robi |
-|---|---|---|
-| `register_patient` | nowy meldunek o poszkodowanym | karta pacjenta → triaż SALT, komórki macierzy, ICD-10 → zapis → **od razu kod QR z instrukcją dla pacjenta**; zwraca pytania o brakujące dane |
-| `assign_specialists` | "przydziel personel", nowi pacjenci w kolejce | propozycje przydziałów (do akceptacji operatora) + kody QR dla specjalistów i czekających |
-| `patient_guidance` | "co zrobić z Kowalskim", "instrukcje dla Anny Nowak", "daj QR dla tego w niebieskiej kurtce" | instrukcje z aktualnej karty (dla personelu albo samopomoc) + świeży kod QR + źródła |
+## Troubleshooting
 
-**Pacjentów wskazuje się po nazwisku, nie po ID.** Karta ma pole `name` (imię i nazwisko), a wyszukiwanie (`find_patients` / `resolve_patient` w `medic/db/db.py`) działa bez względu na wielkość liter i polskie znaki: wystarczy samo nazwisko albo jego początek (`wojcik` → Łukasz Wójcik, `kowal` → Kowalski / Kowalczyk), opis z etykiety (`niebieska kurtka`) albo ID (`P-0004`, `4`). Przy kilku pasujących osobach narzędzie zwraca listę do wyboru zamiast zgadywać, a przy rejestracji ostrzega, jeśli pacjent o tym nazwisku już jest w kolejce. Pliki QR mają imię w nazwie, np. `data/qr/P-0002_Lukasz_Wojcik_pacjent.png`.
-
-W pętli agenta:
-```python
-from medic.tools import tool_schemas, call
-response = ollama.chat(model=MODEL, messages=messages, tools=tool_schemas())
-for tc in response.message.tool_calls or []:
-    result = call(tc.function.name, tc.function.arguments, con)   # result["text"] → wiadomość "tool" dla LLM
-```
-
-### Przydział personelu (`assign_specialists`) i kody QR
-
-```python
-from medic.db import connect
-from medic.logic.assignment import plan_assignments, apply_proposal
-
-con = connect()
-result = plan_assignments(con)        # propozycje przydziałów + kody QR w data/qr/
-print(result["summary"])
-apply_proposal(con, "P-0002")         # po akceptacji operatora: status 'assigned', obciążenie +1
-```
-
-- Kolejność: RED → nieocenieni → YELLOW → GREEN, w tym samym kolorze — kto dłużej czeka.
-- Każdy pacjent trafia do osoby, której **rola** (`data/roles.json`) pokrywa wszystkie jego obrażenia (rodzaj + stopień) i stany nagłe, która ma wymaganą kompetencję i wolne miejsce. Spośród pasujących wygrywa najmniej obciążona i zmęczona, bez marnowania wyżej wykwalifikowanych (chirurg zostaje dla ciężkich przypadków).
-- Kto się nie zmieści — zostaje `waiting` z **planem samopomocy** (`medic/logic/self_care.py`): `self` (poradzi sobie sam), `bridge` (pierwsze kroki do czasu pomocy) albo `none` (tylko czekać pod obserwacją).
-- Kody QR: `data/qr/<pacjent>_dla_<personel>.png` z profilem pacjenta i działaniami dla specjalisty oraz `data/qr/<pacjent>_pacjent.png` z instrukcją dla czekającego.
-
-**Jak działa skanowanie:** cała treść jest zapisana w samym kodzie (zwykły tekst, nie link do strony). Telefon dekoduje go aparatem lokalnie — bez Internetu, bez serwera i bez instalowania aplikacji. Operator pokazuje kod na ekranie albo drukuje i przykleja do karty pacjenta, specjalista skanuje i czyta instrukcje. Kod ma znacznik UTF-8 (ECI), więc polskie znaki odczytują się poprawnie. Ograniczenia: treść to stan z chwili wygenerowania (po zmianie stanu pacjenta trzeba wygenerować kod ponownie) i maks. ok. 1200 znaków.
-
-Kod dla konkretnego pacjenta z linii poleceń (zawsze z aktualnego stanu karty):
-```bash
-python -m medic.logic.qr_card Kowalski                  # auto: ma przydział → dla specjalisty, czeka → dla pacjenta
-python -m medic.logic.qr_card "Jan Kowalski" --dla patient   # wymuś wersję dla pacjenta (albo: --dla specialist)
-python -m medic.logic.qr_card wojcik --terminal         # dodatkowo kod narysowany w terminalu (działa też ID: P-0002)
-```
-
-**Skanowanie bez Internetu na iPhonie.** Zwykły aparat iPhone'a otwiera tekst z kodu w Safari (wymaga sieci). Rozwiązanie — skrót w aplikacji **Shortcuts** (wbudowana, działa offline):
-1. Shortcuts → **+** → **Add Action** → **Scan QR or Barcode**
-2. dodaj **Get Text from Input** (zamienia kod na tekst)
-3. dodaj **Quick Look** (pełny tekst na ekranie, z przewijaniem)
-4. nazwij skrót (np. „Patient Scanner”) → **Add to Home Screen**
-
-Na Androidzie: aplikacja-skaner działająca offline (np. Binary Eye) albo wbudowany skaner Samsunga (nie Google Lens — ten wymaga sieci). Przetestujcie w trybie samolotowym.
-
-Kto co może — w SQL:
-```sql
-SELECT name, max_severity FROM staff_capability WHERE kind = 'nature' AND target = 'internal_organ';
-```
-
-### Jak działają migracje
-
-- Schemat jest wersjonowany przez `PRAGMA user_version` (numer = liczba wykonanych migracji).
-- Migracje to lista `MIGRATIONS` w `medic/db/db.py`. Przy starcie baza wykonuje wszystkie, których jeszcze nie ma.
-- Każda migracja wykonuje się w transakcji — albo cała, albo wcale.
-- Przed zmianą schematu istniejącej bazy powstaje kopia `data/backups/medic_v<N>_<data>.db`.
-
-**Dodanie zmiany w schemacie:**
-1. Dopisz nowy element **na końcu** listy `MIGRATIONS` (np. `"ALTER TABLE patients ADD COLUMN x TEXT;"`).
-2. Nie zmieniaj istniejących migracji — u innych osób już się wykonały i zmiana nie zostanie zastosowana.
-3. Uruchom `python -m medic.db` — zobaczysz nowy numer schematu.
-4. Jeśli zmieniasz pola karty pacjenta, zaktualizuj też model `Patient` w `medic/db/models.py`.
-
-| Wersja | Zawartość |
+| Symptom | Cause / Fix |
 |---|---|
-| v1 | schemat początkowy: personel, magazyn, karta pacjenta (wg podziału odpowiedzialności zespołu), dziennik audytowy (łańcuch hashy — „czarna skrzynka”), komórki macierzy urazów (`injury_cell`), polski słownik ICD-10 (`icd10`) |
-| v2 | role personelu i ich możliwości (`roles`, `role_capability`, widok `staff_capability`, `staff.role_id`), samopomoc i działania specjalisty w komórkach macierzy |
-| v3 | imię i nazwisko pacjenta (`patients.name`) — wyszukiwanie po nazwisku |
-
-Słowniki w kodzie:
-```python
-from medic.db import connect, icd_name_pl, icd_codes, icd_for_cell, get_cell
-con = connect()
-icd_name_pl(con, "S06.0")                 # 'Wstrząśnienie mózgu'
-icd_codes(con, ["S72"])                   # S72 + podkategorie, z polskimi nazwami
-icd_for_cell(con, "head", "open_wound")   # wszystkie kody ICD-10 komórki macierzy
-get_cell(con, "head", "open_wound")       # komórka: objawy, frazy, czerwone flagi, kompetencja
-```
-
-### Pliki danych
-
-| Plik | Co zawiera | Edycja |
-|---|---|---|
-| `data/seed.json` | personel (rola, kompetencje, obciążenie) i sprzęt | ręcznie, potem `--reset` |
-| `data/roles.json` | role i ich możliwości: rodzaje urazów do jakiego stopnia, stany nagłe | ręcznie (odświeża się przy starcie) |
-| `data/injury_taxonomy.json` | okolice ciała, rodzaje urazów, stopnie ciężkości | ręcznie |
-| `data/conditions.json` | stany nagłe (wstrząs, hipotermia, anafilaksja…) z objawami i samopomocą | ręcznie |
-| `data/injury_cells.json` | komórki macierzy okolica × rodzaj: objawy, kody ICD-10, samopomoc, działania specjalisty | generowany: `python -m medic.logic.injury_cells` |
-| `data/icd10_pl.csv` | oficjalne polskie nazwy ICD-10 (dane.gov.pl) | generowany: `scripts/import_icd10_pl.py` |
-| `medic/constants.py` | wspólne stałe zespołu: kolory SALT, typy obrażeń, statusy | ręcznie |
-| `data/medic.db`, `data/backups/`, `data/raw/`, `data/qr/` | baza, kopie, pobrane pliki źródłowe, wygenerowane kody QR | **nie commitujemy** (są w `.gitignore`) |
-
-### Rozwiązywanie problemów
-
-| Problem | Rozwiązanie |
-|---|---|
-| `ModuleNotFoundError: No module named 'medic'` | Uruchamiaj polecenia z katalogu głównego repo, przez `python -m ...` |
-| `ModuleNotFoundError: No module named 'pydantic'` | Aktywuj `.venv` i `pip install -r requirements.txt` (bez sieci: `--no-index --find-links vendor/wheels`) |
-| `ICD-10: 0` | Nie uruchomiono jeszcze `scripts/import_icd10_pl.py` albo brak pliku `data/icd10_pl.csv` |
-| `database is locked` | Inny proces (agent, panel) trzyma bazę — zamknij go albo poczekaj; baza działa w trybie WAL |
-| Błąd `CHECK constraint failed` | Wartość spoza słownika (np. kolor triażu małymi literami) — używaj enumów z `medic/constants.py` |
-| Po `git pull` coś nie pasuje do schematu | `python -m medic.db --reset` |
+| `ModuleNotFoundError: No module named 'medic'` | Run commands from the repository root using `python -m ...`. |
+| `Error code: 404 - model '...' not found` | Check `.env`: for local Ollama set `OPENAI_BASE_URL=http://localhost:11434/v1` and `OPENAI_MODEL=qwen2.5:7b` (after `ollama pull qwen2.5:7b`). |
+| `request exceeds available context size (4096)` | Compact schemas + `get_status` + `MEDIC_MAX_HISTORY_CHARS=4500` keep requests under ~3000 tokens; restart the ACP session if an old process is still running. |
+| `ICD-10: 0` | Run `python scripts/import_icd10_pl.py` or ensure `data/icd10_pl.csv` is present, then `python -m medic.db --reset`. |
+| `database is locked` | Another process holds a write lock; close extra instances (DB runs in WAL mode). |
+| Schema mismatch after `git pull` | Run `python -m medic.db --reset`. |
