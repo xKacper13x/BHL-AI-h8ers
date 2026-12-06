@@ -19,14 +19,15 @@ class OpenAIModelClient:
 
     @classmethod
     def from_environ(cls, env=os.environ) -> "OpenAIModelClient":
-        base_url = env.get("OPENAI_BASE_URL") or None
+        base_url = env.get("OPENAI_BASE_URL") or "http://localhost:11434/v1"
         client = OpenAI(
             base_url=base_url,
             api_key=env.get("OPENAI_API_KEY") or "ollama",
             timeout=float(env.get("OPENAI_TIMEOUT_SECONDS", "120")),
         )
         temp = env.get("OPENAI_TEMPERATURE")
-        return cls(env.get("OPENAI_MODEL", "qwen2.5:3b"), client, float(temp) if temp else None)
+        temperature = float(temp) if temp is not None and temp != "" else 0.0
+        return cls(env.get("OPENAI_MODEL", "qwen2.5:7b"), client, temperature)
 
     def complete(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
         instructions, items = to_input(messages)
