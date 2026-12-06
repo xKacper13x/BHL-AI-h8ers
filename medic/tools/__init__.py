@@ -16,6 +16,7 @@ Narzędzia widoczne dla LLM:
   register_patient     -> medic/tools/register.py      (walidacja, kontrola słów kluczowych, SALT, zapis)
   assign_specialists   -> medic/tools/specialists.py   (przydział personelu; pacjentów można podać po nazwisku)
   allocate_supplies    -> medic/tools/supplies.py      (przydział sprzętu)
+  manage_inventory     -> medic/tools/manage_inventory.py (stan magazynu, braki, wydanie, dostawa, korekta)
   patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
   classify_wound_photo -> medic/tools/classify_wound_photo.py (rodzaj rany ze zdjęcia, YOLO offline)
 """
@@ -31,10 +32,18 @@ from medic.db.models import tool_schema
 # bo funkcja assign_specialists z specialists.py przesłania nazwę modułu assign_specialists
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
+from medic.tools import manage_inventory as _manage_inventory_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
+
+from medic.tools.manage_inventory import (  # noqa: F401
+    TOOL_DEFINITION as MANAGE_INVENTORY_DEFINITION,
+    TOOL_SCHEMA as MANAGE_INVENTORY_SCHEMA,
+    apply_inventory_change,
+    manage_inventory,
+)
 
 from medic.tools.specialists import (  # noqa: F401
     TOOL_DEFINITION as ASSIGN_SPECIALISTS_DEFINITION,
@@ -59,7 +68,7 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # 1. Narzędzia NAME / ARGS / run(args, con)
 # =============================================================================
 
-_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod]
+_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _manage_inventory_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -97,6 +106,7 @@ def _with_reason(definition: dict) -> dict:
 def get_tool_definitions() -> list[dict]:
     """Narzędzia dla LLM (bez duplikatów nazw)."""
     defs = [_register.TOOL_DEFINITION, _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
+            _manage_inventory_mod.TOOL_DEFINITION,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
             tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS)]
     return [_with_reason(d) for d in defs]
@@ -136,6 +146,8 @@ def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> d
         if isinstance(ids, str):
             ids = [p.strip() for p in ids.split(",") if p.strip()]
         return _supplies.allocate_supplies(patient_ids=ids or None, dry_run=True, con=con)
+    if name == "manage_inventory":
+        return _manage_inventory_mod.handle(args, con=con, dry_run=True)
     if name in TOOLS:
         return call(name, args, con)
     return {"ok": False, "error": f"Nieznane narzędzie: {name}"}
