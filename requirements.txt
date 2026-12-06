@@ -10,8 +10,10 @@ python-dotenv            # ustawienia z pliku .env
 # nie powstaje tylko obrazek
 segno
 
-# Rozpoznawanie ran ze zdjęcia (narzędzie classify_wound_photo, model data/vision/wound_cls_yolo11s_v2.onnx).
+# Rozpoznawanie ran ze zdjęcia (narzędzie classify_wound_photo, model data/vision/wound_cls_yolo11s.onnx).
 # Bez tych paczek agent działa, a narzędzie zwraca komunikat "niedostępne".
 onnxruntime              # uruchamia model .onnx na CPU, bez PyTorcha
 numpy
 pillow
+# Testy narzędzi: python -m pytest tests -v
+pytest

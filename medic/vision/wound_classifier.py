@@ -1,7 +1,7 @@
 """
 Rozpoznawanie ze zdjęcia — dwa modele YOLO (klasyfikacja), wytrenowane lokalnie, działają offline.
 
-  rana:    data/vision/wound_cls_yolo11s_v2   (YOLO11s-cls, 8 klas: otarcie ... oparzenie_3)
+  rana:    data/vision/wound_cls_yolo11s      (YOLO11s-cls, 8 klas: otarcie ... oparzenie_3)
   okolica: data/vision/body_region_yolo11n    (YOLO11n-cls, 5 regionów z taksonomii: head, chest, ...)
 Trening i zbiory danych: docs/wound_model/.
 
@@ -23,7 +23,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 VISION_DIR = ROOT / "data" / "vision"
-WOUND_MODEL = "wound_cls_yolo11s_v2"
+WOUND_MODEL = "wound_cls_yolo11s"
 BODY_MODEL = "body_region_yolo11n"
 # zgodność wstecz: ścieżki modelu ran (inne moduły mogą ich używać)
 MODEL_PATH = VISION_DIR / f"{WOUND_MODEL}.pt"
@@ -35,7 +35,7 @@ CROP_MAX_FRACTION = 0.5      # content_crop: przycinamy tylko, gdy zdjęcie zajm
 # Klasa modelu -> nazwa po polsku + propozycja obrażenia w słowniku zespołu (InjuryType + stopień)
 CLASS_INFO = {
     "otarcie":       {"pl": "otarcie naskórka",         "type": "minor_wound",       "severity": "lekki"},
-    "siniak":        {"pl": "siniak / stłuczenie",      "type": "sprain",            "severity": "lekki"},
+    "siniak":        {"pl": "siniak / stłuczenie",      "type": "minor_wound",       "severity": "lekki"},
     "skaleczenie":   {"pl": "skaleczenie (rana cięta)", "type": "minor_wound",       "severity": "lekki"},
     "rana_szarpana": {"pl": "rana szarpana",            "type": "bleeding_wound",    "severity": "umiarkowany"},
     "rana_kluta":    {"pl": "rana kłuta / penetrująca", "type": "penetrating_wound", "severity": "ciężki"},

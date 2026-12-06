@@ -224,7 +224,9 @@ def analyze_photo_for_turn(image_path: str) -> tuple[dict[str, Any], str]:
         note = f"[ANALIZA ZDJĘCIA ({Path(image_path).name})]: {res.get('text', res['error'])}"
         return res, note
     sug = res.get("injury_suggestion") or {}
-    raw_label = res.get("label_pl") or (res.get("injury_pl") or {}).get("rodzaj") or res.get("label") or "rana"
+    from medic.vision.wound_classifier import CLASS_INFO
+    raw_label = ((CLASS_INFO.get(res.get("label") or "") or {}).get("pl") or res.get("label_pl")
+                 or (res.get("injury_pl") or {}).get("rodzaj") or res.get("label") or "rana")
     conf_pct = f"{res.get('confidence', 0):.0%}"
     if res.get("low_confidence"):
         note = (

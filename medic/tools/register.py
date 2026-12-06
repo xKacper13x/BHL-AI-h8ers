@@ -423,6 +423,22 @@ def _analyze_image(image_path: str) -> dict[str, Any]:
         return {"error": f"Nie udało się przeanalizować zdjęcia: {exc}"}
 
 
+def _severity_from_image(parsed: RegisterPatientArgs, image: dict[str, Any]) -> RegisterPatientArgs:
+    """Pewne zdjęcie uzupełnia STOPIEŃ obrażenia tego samego typu, gdy operator stopnia nie podał
+    (np. meldunek "oparzenie ręki" + zdjęcie oparzenia III stopnia -> ciężki). Stopień od operatora wygrywa."""
+    inj = image.get("injury") or {}
+    if image.get("low_confidence") or not inj.get("type") or not inj.get("severity"):
+        return parsed
+    changed, new = False, []
+    for i in parsed.injuries:
+        if i.type == inj["type"] and not i.severity:
+            note = ((i.note + "; ") if i.note else "") + f"stopień ze zdjęcia: {image.get('label_pl')} ({image['confidence']:.0%})"
+            i = i.model_copy(update={"severity": inj["severity"], "note": note})
+            changed = True
+        new.append(i)
+    return parsed.model_copy(update={"injuries": new}) if changed else parsed
+
+
 def _image_note(image: dict[str, Any]) -> str:
     top = ", ".join(f"{t['label_pl']} {t['confidence']:.0%}" for t in image.get("top", []))
     flag = " (wynik niepewny)" if image.get("low_confidence") else ""
@@ -578,6 +594,7 @@ def handle(
     image = _analyze_image(image_path) if image_path else None
     if image and "error" not in image:
         discrepancies += find_image_discrepancies(image, parsed)
+        parsed = _severity_from_image(parsed, image)
 
     # 3c. stany niepasujące do meldunku (differential) czekają na potwierdzenie operatora
     drop = {d["drop_condition"] for d in discrepancies if d.get("drop_condition")}
@@ -616,6 +633,12 @@ def handle(
         db.save_patient(con, patient)
         _db_audit(con, audit_payload)
         questions = _build_questions(missing, discrepancies, patient)
+        # pewne zdjęcie, a operator nie opisał obrażeń: najpierw pytanie o to, co widać na zdjęciu
+        img_q = [d["question"] for d in discrepancies
+                 if d.get("field") == "injuries" and image and "error" not in image
+                 and not image.get("low_confidence") and d["question"] in questions]
+        if img_q and any(f in missing for f in ("injury_types", "injuries")):
+            questions = img_q + [q for q in questions if q not in img_q]
         question = questions[0]
         return {
             "ok": False,

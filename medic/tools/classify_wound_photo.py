@@ -54,4 +54,4 @@ def run(args: ClassifyWoundPhotoArgs, con) -> dict:
     return {"text": "\n".join(lines), "label": res["label"], "confidence": res["confidence"],
             "low_confidence": res["low_confidence"], "top": res["top"], "injury_suggestion": injury, "injury_pl": injury_pl,
             "body_region": body, "patient": args.patient,
-            "sources": ["data/vision/wound_cls_yolo11s_v2.onnx", "data/vision/body_region_yolo11n.onnx", "docs/wound_model/"]}
+            "sources": ["data/vision/wound_cls_yolo11s.onnx", "data/vision/body_region_yolo11n.onnx", "docs/wound_model/"]}
