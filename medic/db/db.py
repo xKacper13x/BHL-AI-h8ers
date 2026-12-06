@@ -174,6 +174,11 @@ MIGRATIONS = [
     ALTER TABLE patients ADD COLUMN name TEXT;
     CREATE INDEX idx_patients_name ON patients(name);
     """,
+    # v4: koniec opieki - personel zwolniony od pacjenta (release_staff); pacjent zaopatrzony
+    # nie wraca do kolejki przydziału, dopóki nie przyjdzie nowa ocena (reassessed_at późniejsze)
+    """
+    ALTER TABLE patients ADD COLUMN treated_at TEXT;
+    """,
 ]
 
 

@@ -158,6 +158,14 @@ def _connection(con: sqlite3.Connection | None) -> Iterator[sqlite3.Connection]:
         own.close()
 
 
+def is_treated(patient: Patient) -> bool:
+    """Opieka zakończona (release_staff) i od tego czasu nie było nowej oceny -> nie wraca do kolejki."""
+    t = getattr(patient, "treated_at", None)
+    if not t or patient.assigned_staff_id:
+        return False
+    return not patient.reassessed_at or patient.reassessed_at <= t
+
+
 def _parse_color(patient: Patient) -> TriageColor | None:
     if patient.triage_color is None:
         return None
@@ -237,7 +245,8 @@ def _plan(
     on_duty_staff = [s for s in all_staff if s.on_duty]
 
     active_patients = [
-        p for p in _db.list_patients(con, active_only=True) if _val(p.status) not in INACTIVE_STATUSES
+        p for p in _db.list_patients(con, active_only=True)
+        if _val(p.status) not in INACTIVE_STATUSES and not is_treated(p)
     ]
     patient_by_id: dict[str, Patient] = {p.id: p for p in active_patients}
     target_filter: set[str] | None = set(patient_ids) if patient_ids is not None else None

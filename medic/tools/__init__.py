@@ -20,6 +20,7 @@ Narzędzia widoczne dla LLM:
   patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
   classify_wound_photo -> medic/tools/classify_wound_photo.py (rodzaj rany ze zdjęcia, YOLO offline)
   relieve_staff        -> medic/tools/relieve_staff.py     (odciążanie lekarzy i zmęczonego personelu)
+  release_staff        -> medic/tools/release_staff.py     (koniec opieki: zwolnienie personelu od pacjenta)
 """
 from __future__ import annotations
 
@@ -36,6 +37,8 @@ from medic.tools import classify_wound_photo as _classify_wound_photo_mod
 from medic.tools import manage_inventory as _manage_inventory_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
 from medic.tools import relieve_staff as _relieve_staff_mod
+from medic.tools import release_staff as _release_staff_mod
+from medic.logic import care_time as _care_time
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
@@ -77,7 +80,7 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # =============================================================================
 
 _MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _manage_inventory_mod,
-            _relieve_staff_mod]
+            _relieve_staff_mod, _release_staff_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -118,7 +121,8 @@ def get_tool_definitions() -> list[dict]:
             _manage_inventory_mod.TOOL_DEFINITION,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
             tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS),
-            tool_schema(_relieve_staff_mod.NAME, _relieve_staff_mod.ARGS)]
+            tool_schema(_relieve_staff_mod.NAME, _relieve_staff_mod.ARGS),
+            tool_schema(_release_staff_mod.NAME, _release_staff_mod.ARGS)]
     return [_with_reason(d) for d in defs]
 
 
@@ -148,13 +152,26 @@ def _auto_assign(con, patient_id: str) -> str:
         return f"Nie udało się zaproponować przydziału: {e}"
     if not plan.get("ok", True):
         return f"Nie udało się zaproponować przydziału: {plan.get('error')}"
+    p = _db.get_patient(con, patient_id)
+    est = _care_time.estimate(p, con)["minutes"] if p else None
     for a in plan.get("assignments", []):
         if a["patient_id"] == patient_id:
             moved = f" (przeniesiony od {a['reassigned_from']})" if a.get("reassigned_from") else ""
-            return (f"Propozycja przydziału: {a['staff_name']} ({a['staff_role']}){moved}. "
-                    "Wymaga zatwierdzenia przez operatora.")
+            return (f"Propozycja przydziału: {a['staff_name']} ({a['staff_role']}){moved}, "
+                    f"przewidywany czas opieki ~{est} min. Wymaga zatwierdzenia przez operatora.")
     if any(w.get("patient_id") == patient_id for w in plan.get("waiting", [])):
-        return "Brak wolnego personelu z wymaganą kompetencją: pacjent czeka (samopomoc: patient_guidance)."
+        msg = "Brak wolnego personelu z wymaganą kompetencją: pacjent czeka (samopomoc: patient_guidance)."
+        try:
+            req = _specialists.resolve_required_competency(p)
+            eta = _care_time.staff_free_eta(con)
+            fits = [(m, s) for s in _db.list_staff(con) if s.id in eta and s.on_duty
+                    and _specialists.staff_matches_requirement(s, req) for m in [eta[s.id]]]
+            if fits:
+                m, s = min(fits, key=lambda x: x[0])
+                msg += f" Najwcześniej zwolni się {s.name}: za ~{m} min."
+        except Exception:   # noqa: BLE001 — szacunek to dodatek, nie może zepsuć odpowiedzi
+            pass
+        return msg
     return "Przydział bez zmian."
 
 
@@ -195,6 +212,28 @@ def _dispatch(
     return {"ok": False, "error": f"Nieznane narzędzie: {name}"}
 
 
+_REMINDED: dict[tuple, float] = {}
+REMINDER_EVERY_S = 600
+
+
+def _attach_reminders(result: dict, con) -> dict:
+    import time
+    try:
+        rem = _care_time.reminders(con)
+    except Exception:   # noqa: BLE001
+        return result
+    now = time.time()
+    fresh = []
+    for r in rem:
+        key = (r["kind"], r["patient_id"], r.get("staff_id"))
+        if now - _REMINDED.get(key, 0) >= REMINDER_EVERY_S:
+            _REMINDED[key] = now
+            fresh.append(r["text"])
+    if fresh and isinstance(result, dict):
+        result = {**result, "reminders": fresh}
+    return result
+
+
 def dispatch_tool(
     name: str,
     args: dict[str, Any],
@@ -204,9 +243,11 @@ def dispatch_tool(
 ) -> dict[str, Any]:
     """Wywołanie narzędzia przez agenta. Zmiany w bazie są tylko propozycjami (dry_run) — zatwierdza operator."""
     if con is not None:
-        return _dispatch(name, args, con, raw_report, dry_run_register=dry_run_register)
+        result = _dispatch(name, args, con, raw_report, dry_run_register=dry_run_register)
+        return _attach_reminders(result, con)
     own = _db.connect()
     try:
-        return _dispatch(name, args, own, raw_report, dry_run_register=dry_run_register)
+        result = _dispatch(name, args, own, raw_report, dry_run_register=dry_run_register)
+        return _attach_reminders(result, own)
     finally:
         own.close()
