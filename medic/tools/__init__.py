@@ -14,14 +14,13 @@ Dwa sposoby użycia:
 
 Narzędzia widoczne dla LLM:
   register_patient     -> medic/tools/register.py      (walidacja, kontrola słów kluczowych, SALT, zapis)
-  get_triage_status    -> medic/tools/get_triage_status.py (tablica triażowa SALT, zasoby, karta i raport MIST)
-  get_resource_status  -> medic/tools/get_resource_status.py (obłożenie lekarzy/personelu, magazyn, raporty MD/CSV)
   assign_specialists   -> medic/tools/specialists.py   (przydział personelu; pacjentów można podać po nazwisku)
   allocate_supplies    -> medic/tools/supplies.py      (przydział sprzętu)
   manage_inventory     -> medic/tools/manage_inventory.py (stan magazynu, braki, wydanie, dostawa, korekta)
   patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
   classify_wound_photo -> medic/tools/classify_wound_photo.py (rodzaj rany ze zdjęcia, YOLO offline)
   relieve_staff        -> medic/tools/relieve_staff.py     (odciążanie lekarzy i zmęczonego personelu)
+  release_staff        -> medic/tools/release_staff.py     (koniec opieki: zwolnienie personelu od pacjenta)
 """
 from __future__ import annotations
 
@@ -35,8 +34,6 @@ from medic.db.models import tool_schema
 # bo funkcja assign_specialists z specialists.py przesłania nazwę modułu assign_specialists
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
-from medic.tools import get_resource_status as _get_resource_status_mod
-from medic.tools import get_triage_status as _get_triage_status_mod
 from medic.tools import manage_inventory as _manage_inventory_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
 from medic.tools import relieve_staff as _relieve_staff_mod
@@ -49,19 +46,6 @@ from medic.tools.approvals import (  # noqa: F401
     extract_proposal,
     reject_proposal,
     resolve_tool_approval,
-)
-from medic.tools.get_resource_status import (  # noqa: F401
-    TOOL_DEFINITION as GET_RESOURCE_STATUS_DEFINITION,
-    TOOL_SCHEMA as GET_RESOURCE_STATUS_SCHEMA,
-    export_report_files,
-    get_resource_status,
-    render_markdown_report,
-)
-from medic.tools.get_triage_status import (  # noqa: F401
-    TOOL_DEFINITION as GET_TRIAGE_STATUS_DEFINITION,
-    TOOL_SCHEMA as GET_TRIAGE_STATUS_SCHEMA,
-    build_mist_report,
-    get_triage_status,
 )
 from medic.tools.manage_inventory import (  # noqa: F401
     TOOL_DEFINITION as MANAGE_INVENTORY_DEFINITION,
@@ -94,7 +78,7 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # =============================================================================
 
 _MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _manage_inventory_mod,
-            _relieve_staff_mod, _get_triage_status_mod, _get_resource_status_mod]
+            _relieve_staff_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -131,9 +115,7 @@ def _with_reason(definition: dict) -> dict:
 
 def get_tool_definitions() -> list[dict]:
     """Narzędzia dla LLM (bez duplikatów nazw)."""
-    defs = [_register.TOOL_DEFINITION, _get_triage_status_mod.TOOL_DEFINITION,
-            _get_resource_status_mod.TOOL_DEFINITION,
-            _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
+    defs = [_register.TOOL_DEFINITION, _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
             _manage_inventory_mod.TOOL_DEFINITION,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
             tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS),
@@ -209,10 +191,6 @@ def _dispatch(
         return _supplies.allocate_supplies(patient_ids=ids or None, dry_run=True, con=con)
     if name == "manage_inventory":
         return _manage_inventory_mod.handle(args, con=con, dry_run=True)
-    if name == "get_triage_status":
-        return _get_triage_status_mod.handle(args, con=con)
-    if name == "get_resource_status":
-        return _get_resource_status_mod.handle(args, con=con)
     if name in TOOLS:
         return call(name, args, con)
     return {"ok": False, "error": f"Nieznane narzędzie: {name}"}

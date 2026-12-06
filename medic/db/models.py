@@ -137,6 +137,7 @@ class Patient(BaseModel):
     evac_priority: Optional[EvacPriority] = None
     required_role: Optional[str] = None
     reassessed_at: Optional[str] = None
+    treated_at: Optional[str] = None           # koniec opieki (release_staff); nowa ocena go unieważnia
     # assign_specialists / allocate_supplies / ACP
     status: PatientStatus = PatientStatus.WAITING
     proposal: Optional[dict] = None

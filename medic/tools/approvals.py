@@ -4,6 +4,7 @@ Obsługa zatwierdzania propozycji operatora (Human-in-the-loop) dla:
   - allocate_supplies  (wydanie zasobów z magazynu wg triażu SALT)
   - manage_inventory   (ręczne wydanie / dostawa / korekta stanu magazynu)
   - assign_specialists (przydział i wywłaszczenia personelu medycznego)
+  - release_staff      (zwolnienie personelu od pacjenta po zakończeniu opieki)
 
 Używane przez medic/agent.py z callbackiem confirm_proposal dostarczanym przez:
   - medic/acp_server.py (protokół ACP: session/request_permission w JetBrains Air)
@@ -155,6 +156,14 @@ def extract_proposal(tool_name: str, result: dict[str, Any]) -> tuple[str, str] 
             lines.append(f"  {w}")
         return ("Zatwierdź przydział personelu", "\n".join(lines))
 
+    if tool_name == "release_staff" and result.get("pending_approval") is True:
+        r = result.get("release") or {}
+        from medic.tools.release_staff import OUTCOME_PL
+        return (f"Zatwierdź zwolnienie {r.get('staff', '?')} od pacjenta {r.get('patient_id', '?')}",
+                f"• Personel: {r.get('staff')} ({r.get('staff_id')})\n"
+                f"• Pacjent: {r.get('patient')}\n"
+                f"• Wynik opieki: {OUTCOME_PL.get(r.get('outcome'), r.get('outcome'))}")
+
     return None
 
 
@@ -235,6 +244,12 @@ def commit_proposal(
         out["approval_note"] = "Zatwierdzone przez operatora — personel przypisany i obciążenie zaktualizowane."
         return out
 
+    if tool_name == "release_staff":
+        from medic.tools.release_staff import apply_release
+        with _connection(con) as c:
+            res = apply_release(out["release"], c, actor=actor)
+        return {**out, **res, "pending_approval": False, "approved": True}
+
     return out
 
 
@@ -297,6 +312,11 @@ def reject_proposal(
                 _db.audit(c, actor, "specialists.reject", {"patients": pids})
                 out["approved"] = False
                 out["approval_note"] = "Odrzucone przez operatora — przypisania personelu pozostały bez zmian."
+            elif tool_name == "release_staff":
+                _db.audit(c, actor, "patient.release.reject", out.get("release") or {})
+                out["approved"] = False
+                out["pending_approval"] = False
+                out["text"] = "Zwolnienie odrzucone przez operatora — opieka trwa bez zmian."
     return out
 
 
