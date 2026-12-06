@@ -38,7 +38,7 @@ def _confirm_in_terminal(tool_name: str, title: str, summary: str) -> bool:
 def main() -> None:
     agent = Agent(OpenAIModelClient.from_environ(os.environ), SYSTEM_PROMPT,
                   AgentConfig(trace_file=ROOT / "logs" / "trace.jsonl"))
-    print(f"Medic — model {os.getenv('OPENAI_MODEL', 'qwen2.5:3b')} @ {os.getenv('OPENAI_BASE_URL', 'domyślny')}")
+    print(f"Medic — model {os.getenv('OPENAI_MODEL', 'qwen2.5:7b')} @ {os.getenv('OPENAI_BASE_URL', 'http://localhost:11434/v1')}")
     print("Pisz meldunki i pytania. Pusta linia albo 'exit' kończy.\n")
     history: list[dict] = []
     while True:

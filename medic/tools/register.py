@@ -31,6 +31,7 @@ zwracam słownik {
 """
 import contextlib
 import copy
+import re
 import sys
 from typing import Any
 
@@ -79,8 +80,16 @@ IMAGE_PATH_HINT = (
     "wpisał ją w wiadomości. Nigdy nie wymyślaj ścieżki. Brak zdjęcia: pomiń."
 )
 
-# Pola, których model nie wypełnia — dokłada je kod.
-HIDDEN_FIELDS = {"raw_report"}
+# Pola ukryte przed schematem LLM (dokłada je kod albo są nadmiarowe i prowokują halucynacje małych modeli;
+# w Pythonie i bazie nadal działają, jeśli zostaną przekazane programowo).
+HIDDEN_FIELDS = {
+    "raw_report",
+    "description",
+    "mechanism",
+    "location",
+    "bleeding_site",
+    "tourniquet_time",
+}
 
 
 def _inline_refs(schema: dict) -> dict:
@@ -123,6 +132,10 @@ def _build_parameters() -> dict:
     props = schema.get("properties", {})
     for field in HIDDEN_FIELDS:
         props.pop(field, None)
+    # Odchudzenie zagnieżdżonego InjuryInput: bez wolnotekstowego 'note' (zostaje type, region, severity)
+    inj_items = (props.get("injuries") or {}).get("items")
+    if isinstance(inj_items, dict) and isinstance(inj_items.get("properties"), dict):
+        inj_items["properties"].pop("note", None)
     props["patient_id"] = {"type": ["string", "null"], "description": PATIENT_ID_HINT}
     props["image_path"] = {"type": ["string", "null"], "description": IMAGE_PATH_HINT}
     props[REASON_ARG] = {
@@ -161,6 +174,51 @@ def _bool_fields() -> set[str]:
 BOOL_FIELDS = _bool_fields()
 
 
+PERFUSION_ALIASES = {
+    "ok": "ok",
+    "tak": "ok",
+    "true": "ok",
+    "yes": "ok",
+    "obecne": "ok",
+    "wyczuwalne": "ok",
+    "prawidlowe": "ok",
+    "prawidłowe": "ok",
+    "dobre": "ok",
+    "poor": "poor",
+    "nie": "poor",
+    "false": "poor",
+    "no": "poor",
+    "brak": "poor",
+    "slabe": "poor",
+    "słabe": "poor",
+    "niewyczuwalne": "poor",
+}
+MENTAL_ALIASES = {
+    "a": "A",
+    "przytomny": "A",
+    "przytomna": "A",
+    "alert": "A",
+    "v": "V",
+    "glos": "V",
+    "głos": "V",
+    "reaguje na glos": "V",
+    "reaguje na głos": "V",
+    "wykonuje polecenia": "V",
+    "tak": "V",
+    "p": "P",
+    "bol": "P",
+    "ból": "P",
+    "reaguje na bol": "P",
+    "reaguje na ból": "P",
+    "u": "U",
+    "nieprzytomny": "U",
+    "nieprzytomna": "U",
+    "nie reaguje": "U",
+    "brak reakcji": "U",
+    "nie": "U",
+}
+
+
 def _normalize(args: dict[str, Any]) -> dict[str, Any]:
     out = {}
     for key, value in args.items():
@@ -173,6 +231,16 @@ def _normalize(args: dict[str, Any]) -> dict[str, Any]:
                     value = True
                 elif low in NO_WORDS:
                     value = False
+            elif key == "perfusion":
+                value = PERFUSION_ALIASES.get(low, low)
+            elif key == "mental_status":
+                value = MENTAL_ALIASES.get(low, value.strip().upper())
+            elif key in ("age", "resp_rate"):
+                m = re.search(r"\d+", low)
+                if m:
+                    value = int(m.group(0))
+        elif isinstance(value, bool) and key == "perfusion":
+            value = "ok" if value else "poor"
         if value is None:
             continue
         if key in ("injuries", "conditions", "treatment_given") and not isinstance(value, list):
