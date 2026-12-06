@@ -14,11 +14,14 @@ Dwa sposoby użycia:
 
 Narzędzia widoczne dla LLM:
   register_patient     -> medic/tools/register.py      (walidacja, kontrola słów kluczowych, SALT, zapis)
+  get_triage_status    -> medic/tools/get_triage_status.py (tablica triażowa SALT, zasoby, karta i raport MIST)
+  get_resource_status  -> medic/tools/get_resource_status.py (obłożenie lekarzy/personelu, magazyn, raporty MD/CSV)
   assign_specialists   -> medic/tools/specialists.py   (przydział personelu; pacjentów można podać po nazwisku)
   allocate_supplies    -> medic/tools/supplies.py      (przydział sprzętu)
   manage_inventory     -> medic/tools/manage_inventory.py (stan magazynu, braki, wydanie, dostawa, korekta)
   patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
   classify_wound_photo -> medic/tools/classify_wound_photo.py (rodzaj rany ze zdjęcia, YOLO offline)
+  relieve_staff        -> medic/tools/relieve_staff.py     (odciążanie lekarzy i zmęczonego personelu)
   release_patient      -> tutaj (koniec opieki: wypisany / przekazany / zgon, zwalnia miejsce u personelu)
 """
 from __future__ import annotations
@@ -34,8 +37,11 @@ from medic.db.models import tool_schema
 # bo funkcja assign_specialists z specialists.py przesłania nazwę modułu assign_specialists
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
+from medic.tools import get_resource_status as _get_resource_status_mod
+from medic.tools import get_triage_status as _get_triage_status_mod
 from medic.tools import manage_inventory as _manage_inventory_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
+from medic.tools import relieve_staff as _relieve_staff_mod
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
@@ -45,6 +51,19 @@ from medic.tools.approvals import (  # noqa: F401
     extract_proposal,
     reject_proposal,
     resolve_tool_approval,
+)
+from medic.tools.get_resource_status import (  # noqa: F401
+    TOOL_DEFINITION as GET_RESOURCE_STATUS_DEFINITION,
+    TOOL_SCHEMA as GET_RESOURCE_STATUS_SCHEMA,
+    export_report_files,
+    get_resource_status,
+    render_markdown_report,
+)
+from medic.tools.get_triage_status import (  # noqa: F401
+    TOOL_DEFINITION as GET_TRIAGE_STATUS_DEFINITION,
+    TOOL_SCHEMA as GET_TRIAGE_STATUS_SCHEMA,
+    build_mist_report,
+    get_triage_status,
 )
 from medic.tools.manage_inventory import (  # noqa: F401
     TOOL_DEFINITION as MANAGE_INVENTORY_DEFINITION,
@@ -90,6 +109,13 @@ _EVIDENCE = {
 }
 # Odpowiedź na listę pytań ("1 tak, 2 nie, 3: 5") - wtedy ufamy dopasowaniu odpowiedzi do pytań
 _NUMBERED_ANSWERS = re.compile(r"\b\d\s*[:.)]?\s*(tak|nie|\d)")
+_LIST_ITEM = re.compile(r"(\d+\s*[:.)]?\s*)?(tak|nie|\d+.*)")
+
+
+def _is_list_answer(text: str) -> bool:
+    """'tak, nie, 5' / '1 tak, 2 nie, 3: 5 w 15 s' - krótkie odpowiedzi na listę pytań, po przecinkach."""
+    parts = [p.strip() for p in re.split(r"[,;\n]", text) if p.strip()]
+    return len(parts) >= 2 and all(_LIST_ITEM.fullmatch(p) for p in parts)
 
 
 def _drop_unconfirmed(args: dict[str, Any], evidence: str) -> list[str]:
@@ -98,7 +124,7 @@ def _drop_unconfirmed(args: dict[str, Any], evidence: str) -> list[str]:
     evidence = wiadomość człowieka, a gdy agent zadał przed nią JEDNO pytanie: pytanie + odpowiedź
     (żeby krótkie "tak" na "Czy oddycha?" było potwierdzeniem oddechu)."""
     text = _db._norm(evidence)
-    numbered = bool(_NUMBERED_ANSWERS.search(text))
+    numbered = bool(_NUMBERED_ANSWERS.search(text)) or _is_list_answer(text)
     dropped = []
     for field, words in _EVIDENCE.items():
         if args.get(field) is None:
@@ -118,7 +144,8 @@ def _drop_unconfirmed(args: dict[str, Any], evidence: str) -> list[str]:
 # 1. Narzędzia NAME / ARGS / run(args, con)
 # =============================================================================
 
-_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _manage_inventory_mod]
+_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _manage_inventory_mod,
+            _relieve_staff_mod, _get_triage_status_mod, _get_resource_status_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -137,6 +164,12 @@ def call(name: str, arguments: dict, con) -> dict:
     except Exception as e:   # noqa: BLE001 — błąd walidacji wraca do LLM jako tekst, żeby poprawił argumenty
         return {"text": f"Błędne argumenty dla {name}: {e}", "error": "invalid_arguments"}
     return module.run(args, con)
+
+
+def _guidance_for(con, patient_id: str) -> Any:
+    """Instrukcja samopomocy + QR dla czekającego pacjenta - generuje KOD, nie model."""
+    g = call(_patient_guidance_mod.NAME, {"patient": patient_id, "audience": "patient"}, con)
+    return g.get("text", g) if isinstance(g, dict) else g
 
 
 # =============================================================================
@@ -205,10 +238,13 @@ def _with_reason(definition: dict) -> dict:
 
 def get_tool_definitions() -> list[dict]:
     """Narzędzia dla LLM (bez duplikatów nazw)."""
-    defs = [_register.TOOL_DEFINITION, _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
+    defs = [_register.TOOL_DEFINITION, _get_triage_status_mod.TOOL_DEFINITION,
+            _get_resource_status_mod.TOOL_DEFINITION,
+            _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
             _manage_inventory_mod.TOOL_DEFINITION,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
             tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS),
+            tool_schema(_relieve_staff_mod.NAME, _relieve_staff_mod.ARGS),
             RELEASE_PATIENT_DEFINITION]
     return [_with_reason(d) for d in defs]
 
@@ -229,6 +265,27 @@ def _ids_from_names(con, values) -> tuple[list[str] | None, list[str]]:
     return ids or None, problems
 
 
+def _auto_assign(con, patient_id: str) -> tuple[str, bool]:
+    """Propozycja przydziału personelu zaraz po rejestracji (tylko propozycja - zatwierdza operator).
+    Zwraca (komunikat, czy pacjent czeka bez personelu)."""
+    try:
+        # cała kolejka naraz: inaczej dwóch CZERWONYCH dostałoby propozycję tego samego chirurga,
+        # bo niezatwierdzone propozycje nie zwiększają obciążenia personelu
+        plan = _specialists.handle({}, con=con)
+    except Exception as e:   # noqa: BLE001 — przydział nie może zepsuć rejestracji
+        return f"Nie udało się zaproponować przydziału: {e}", False
+    if not plan.get("ok", True):
+        return f"Nie udało się zaproponować przydziału: {plan.get('error')}", False
+    for a in plan.get("assignments", []):
+        if a["patient_id"] == patient_id:
+            moved = f" (przeniesiony od {a['reassigned_from']})" if a.get("reassigned_from") else ""
+            return (f"Propozycja przydziału: {a['staff_name']} ({a['staff_role']}){moved}. "
+                    "Wymaga zatwierdzenia przez operatora."), False
+    if any(w.get("patient_id") == patient_id for w in plan.get("waiting", [])):
+        return "Brak wolnego personelu z wymaganą kompetencją: pacjent czeka.", True
+    return "Przydział bez zmian.", False
+
+
 def _dispatch(
     name: str,
     args: dict[str, Any],
@@ -241,11 +298,22 @@ def _dispatch(
     if name == "register_patient":
         report = raw_report or args.pop("raw_report", None) or ""
         dropped = _drop_unconfirmed(args, evidence or report)
-        result = _register.handle(args, con=con, raw_report=report)
+        result = _register.handle(args, con=con, raw_report=report, dry_run=dry_run_register)
         if dropped and isinstance(result, dict):
             result["dropped_unconfirmed"] = dropped
             result["note_for_agent"] = ("Pominięto pola, których operator nie podał: " + ", ".join(dropped)
                                         + ". Zapytaj o nie, nie zgaduj.")
+        # przydział przelicza się sam po każdej zapisanej rejestracji / aktualizacji z oceną triażu
+        # (przy dry_run karta czeka na zatwierdzenie, więc nie ma czego przydzielać)
+        if (not dry_run_register and isinstance(result, dict) and result.get("ok")
+                and result.get("patient_id") and result.get("triage_color")):
+            msg, waiting = _auto_assign(con, result["patient_id"])
+            result["assignment_proposal"] = msg
+            if waiting:
+                result["guidance_for_patient"] = _guidance_for(con, result["patient_id"])
+                result["note_for_agent"] = ((result.get("note_for_agent", "") + " ").lstrip()
+                                            + "Pacjent czeka: pokaż guidance_for_patient (instrukcja + QR) "
+                                              "słowo w słowo, nie pisz własnej.")
         return result
     if name == "assign_specialists":
         names = args.pop("patients", None)
@@ -255,13 +323,10 @@ def _dispatch(
                 return {"ok": False, "error": "Nie rozpoznano pacjentów: " + "; ".join(problems)}
             args["patient_ids"] = (args.get("patient_ids") or []) + ids
         result = _specialists.handle(args, con=con)
-        # Czekający bez personelu: instrukcję i QR generuje KOD, nie model (model ich nie wymyśli).
+        # Czekający bez personelu: instrukcję i QR generuje KOD, nie model.
         if isinstance(result, dict) and result.get("waiting"):
-            guidance = {}
-            for w in result["waiting"]:
-                g = call(_patient_guidance_mod.NAME, {"patient": w["patient_id"], "audience": "patient"}, con)
-                guidance[w["patient_id"]] = g.get("text", g) if isinstance(g, dict) else g
-            result["guidance_for_waiting"] = guidance
+            result["guidance_for_waiting"] = {w["patient_id"]: _guidance_for(con, w["patient_id"])
+                                              for w in result["waiting"]}
             result["note_for_agent"] = ("Pacjenci z listy waiting: pokaż instrukcję i kod QR z guidance_for_waiting "
                                         "słowo w słowo. Nie pisz własnej instrukcji.")
         return result
@@ -272,6 +337,10 @@ def _dispatch(
         return _supplies.allocate_supplies(patient_ids=ids or None, dry_run=True, con=con)
     if name == "manage_inventory":
         return _manage_inventory_mod.handle(args, con=con, dry_run=True)
+    if name == "get_triage_status":
+        return _get_triage_status_mod.handle(args, con=con)
+    if name == "get_resource_status":
+        return _get_resource_status_mod.handle(args, con=con)
     if name == "release_patient":
         return _release_patient(con, args.get("patient", ""), args.get("outcome", ""))
     if name in TOOLS:

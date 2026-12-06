@@ -320,6 +320,61 @@ class ManageInventoryArgs(BaseModel):
     )
 
 
+class GetTriageStatusArgs(BaseModel):
+    """Pobiera aktualny stan triażu, kolejkę priorytetów (SALT), oczekujące propozycje, obciążenie personelu
+    i braki w magazynie, albo szczegółową kartę i wojskowy raport MIST dla konkretnego pacjenta.
+    Użyj przy pytaniach o kolejkę rannych, tabelę priorytetów, status konkretnej osoby, raport MIST lub zasoby."""
+    model_config = ConfigDict(use_enum_values=True)
+
+    patient: Optional[str] = Field(
+        None,
+        description="Konkretny pacjent — imię i nazwisko, nazwisko, opis z etykiety lub ID (np. 'Kowalski', 'P-0002') "
+                    "— zwraca szczegółową kartę i raport MIST; null = cała kolejka triażowa",
+    )
+    triage_color: Optional[TriageColor] = Field(
+        None,
+        description="Filtr koloru triażu SALT (RED, YELLOW, GREEN, BLACK); null = wszystkie kolory",
+    )
+    status: Optional[PatientStatus] = Field(
+        None,
+        description="Filtr statusu pacjenta (waiting, assigned, evacuated, deceased); null = wszyscy aktywni",
+    )
+    include_inactive: bool = Field(
+        False,
+        description="true = uwzględnij też ewakuowanych (evacuated) i zmarłych (deceased)",
+    )
+    include_resources: bool = Field(
+        True,
+        description="true = dołącz podsumowanie obciążenia personelu i braków w magazynie (low stock)",
+    )
+
+
+class GetResourceStatusArgs(BaseModel):
+    """Sprawdza aktualne obłożenie lekarzy i personelu (kto jest wolny, zajęty, zmęczony lub poza dyżurem,
+    kogo ma pod opieką) oraz bieżący stan magazynu (wraz z rezerwacjami w propozycjach i brakami).
+    Opcjonalnie eksportuje gotowy raport do pliku Markdown (.md) lub arkuszy CSV pod Excela.
+    Użyj przy pytaniach: 'którzy lekarze są wolni', 'obłożenie personelu', 'raport zasobów / magazynu'."""
+
+    role: Optional[str] = Field(
+        None,
+        description="Opcjonalny filtr roli personelu, np. 'lekarz', 'chirurg', 'pielęgniarka', 'ratownik'; null = cały personel",
+    )
+    availability: Literal["all", "free", "busy", "off_duty"] = Field(
+        "all",
+        description="Filtr dostępności personelu: all = wszyscy, free = tylko wolni na dyżurze, "
+                    "busy = zajęci/pełni na dyżurze, off_duty = odpoczywający poza dyżurem",
+    )
+    include_inventory: bool = Field(
+        True,
+        description="true = dołącz pełną tabelę stanu magazynowego i braków",
+    )
+    export_format: Literal["none", "markdown", "csv", "both"] = Field(
+        "none",
+        description="Zapis raportu na dysk (data/reports/): none = bez zapisu, markdown = raport .md, "
+                    "csv = arkusze .csv gotowe do otwarcia w Excelu, both = .md i .csv",
+    )
+
+
 def tool_schema(name: str, args_model: type[BaseModel]) -> dict:
     """Schemat narzędzia w formacie Ollama / OpenAI tools."""
     return {
@@ -340,6 +395,8 @@ TOOL_ARGS = {
     "patient_guidance": PatientGuidanceArgs,
     "classify_wound_photo": ClassifyWoundPhotoArgs,
     "manage_inventory": ManageInventoryArgs,
+    "get_triage_status": GetTriageStatusArgs,
+    "get_resource_status": GetResourceStatusArgs,
 }
 
 

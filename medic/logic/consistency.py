@@ -11,6 +11,7 @@ from medic.logic.injury_cells import nature_for_type
 import re
 
 from medic.logic.taxonomy import _norm, _phrase_regex, get_condition, keyword_hints
+from medic.logic import differential
 
 # Frazy ze słownika zbyt niejednoznaczne, żeby na ich podstawie pytać operatora:
 #   "mina"  — dopasowanie po rdzeniu łapie też "minut" ("staza 5 minut temu"),
@@ -63,9 +64,15 @@ def find_discrepancies(raw_report: str, args: RegisterPatientArgs) -> list[dict]
             "question": f"W meldunku jest „{phrases[0]}”. Czy to amputacja urazowa?",
         })
 
-    # stany krytyczne rozpoznane ze słów kluczowych, a pominięte przez LLM
+    # stany krytyczne rozpoznane ze słów kluczowych, a pominięte przez LLM.
+    # Dla stanów z danymi "differential" pytamy tylko, gdy w meldunku jest ich objaw kluczowy
+    # ("dziwnie się zachowuje" u cukrzyka to nie powód, żeby pytać o udar cieplny).
+    likely = {r["id"] for r in differential.score(raw_report) if r["status"] == "likely"}
+    with_diff = differential.conditions_with_differential()
     for cid, phrases in hints["conditions"].items():
         phrases = _confirmed(phrases, raw_report)
+        if cid in with_diff and cid not in likely:
+            continue
         if phrases and cid in CRITICAL_CONDITIONS and cid not in args.conditions:
             found.append({
                 "field": "conditions",
@@ -73,6 +80,10 @@ def find_discrepancies(raw_report: str, args: RegisterPatientArgs) -> list[dict]
                 "question": f"W meldunku jest „{phrases[0]}”. Czy podejrzewasz: "
                             f"{(get_condition(cid) or {}).get('name_pl', cid).lower()}?",
             })
+
+    # stany o podobnych objawach: LLM wybrał np. hipoglikemię, a meldunek mówi o zimnie
+    # (medic/logic/differential.py; taki stan nie trafia do karty, dopóki operator nie potwierdzi)
+    found += differential.check(raw_report, list(args.conditions))
     return found
 
 

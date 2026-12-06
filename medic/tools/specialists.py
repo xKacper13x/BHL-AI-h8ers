@@ -209,12 +209,16 @@ def staff_matches_requirement(staff: Staff, requirement: str) -> bool:
     return False
 
 
-def _staff_score(staff: Staff, sim_load: int) -> tuple[int, int, int, str]:
+def _staff_score(staff: Staff, sim_load: int, color: TriageColor | None = None) -> tuple[int, int, int, str]:
     """
-    Order staff identically to db.available_staff(): fatigue + 2 * current_load ASC,
-    breaking ties by lower current_load, fewer specialized competencies (conserve scarce specialists),
-    and deterministic staff.id.
+    Niższy wynik = lepszy kandydat.
+    ŻÓŁTY / ZIELONY: fatigue + 2 * obciążenie, przy remisie mniej kompetencji (oszczędzamy specjalistów).
+    CZERWONY: odwrotnie - kwalifikacje się liczą (-2 pkt za każdą kompetencję), żeby ciężko ranny
+    trafiał do lekarza / ratownika, a nie do kierowcy z samym tccc.
     """
+    n_comp = len(_effective_competencies(staff))
+    if color is TriageColor.RED:
+        return (staff.fatigue + 2 * sim_load - 2 * n_comp, sim_load, -n_comp, staff.id)
     return (staff.fatigue + 2 * sim_load, sim_load, len(staff.competencies), staff.id)
 
 
@@ -337,7 +341,7 @@ def _plan(
         free_candidates = [s for s in matching_on_duty if _sim_load(s.id) < s.max_load]
 
         if free_candidates:
-            chosen = min(free_candidates, key=lambda s: _staff_score(s, _sim_load(s.id)))
+            chosen = min(free_candidates, key=lambda s: _staff_score(s, _sim_load(s.id), p_color))
             held_by_staff[chosen.id].add(pid)
             sim_assigned_to[pid] = chosen.id
             continue
@@ -354,7 +358,7 @@ def _plan(
                     # Wywłaszczamy wyłącznie ściśle niższy priorytet (np. GREEN/YELLOW dla RED, GREEN dla YELLOW)
                     if TRIAGE_ORDER[inc_color] > TRIAGE_ORDER[p_color]:
                         candidates_to_evict.append(
-                            ((-TRIAGE_ORDER[inc_color], _staff_score(s, _sim_load(s.id) - 1)), s, inc_id)
+                            ((-TRIAGE_ORDER[inc_color], _staff_score(s, _sim_load(s.id) - 1, p_color)), s, inc_id)
                         )
             if candidates_to_evict:
                 # Najniższy priorytet wywłaszczanego (GREEN -> -2 < YELLOW -> -1),
@@ -383,6 +387,36 @@ def _plan(
             continue
 
         unmatched_ids.append(pid)
+
+    # Pętla poprawek: zachłanny przydział robi jeden przebieg, więc wcześniejsze wybory mogą być
+    # gorsze po późniejszych przydziałach. Przesuwamy NOWO przydzielonych pacjentów (nie zmieniamy
+    # opiekuna komuś, kto już go ma) do lepszego wolnego kandydata, dopóki cokolwiek się poprawia.
+    moved_ids = [pid for pid in color_of
+                 if sim_assigned_to.get(pid) and sim_assigned_to[pid] != patient_by_id[pid].assigned_staff_id]
+    improvement_rounds = 0
+    improved = True
+    while improved and improvement_rounds < 50:
+        improved = False
+        improvement_rounds += 1
+        for pid in sorted(moved_ids, key=_queue_sort_key):
+            cur_sid = sim_assigned_to.get(pid)
+            if cur_sid is None:
+                continue
+            p_color, req = color_of[pid], req_of[pid]
+            cur_cost = _staff_score(staff_by_id[cur_sid], _sim_load(cur_sid) - 1, p_color)[0]
+            better = [
+                s for s in on_duty_staff
+                if s.id != cur_sid and staff_matches_requirement(s, req) and _sim_load(s.id) < s.max_load
+                and _staff_score(s, _sim_load(s.id), p_color)[0] < cur_cost
+            ]
+            if better:
+                target = min(better, key=lambda s: _staff_score(s, _sim_load(s.id), p_color))
+                held_by_staff[cur_sid].remove(pid)
+                held_by_staff[target.id].add(pid)
+                sim_assigned_to[pid] = target.id
+                improved = True
+    if improvement_rounds > 1:
+        warnings.append(f"[OPT] pętla poprawek: {improvement_rounds - 1} przebieg(i) z przesunięciami")
 
     # Zbuduj wynik: nowe/zmienione przypisania, wywłaszczenia do kolejki i lista oczekujących
     assignments: list[dict[str, Any]] = []

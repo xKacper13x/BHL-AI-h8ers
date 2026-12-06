@@ -280,6 +280,11 @@ def handle(
     if image and "error" not in image:
         discrepancies += find_image_discrepancies(image, parsed)
 
+    # 3c. stany niepasujące do meldunku (differential) czekają na potwierdzenie operatora
+    drop = {d["drop_condition"] for d in discrepancies if d.get("drop_condition")}
+    if drop:
+        parsed = parsed.model_copy(update={"conditions": [c for c in parsed.conditions if c not in drop]})
+
     # 4. logika
     patient, missing = build_card(parsed, patient_id, existing=existing, cell_lookup=_cell_lookup(con))
 
