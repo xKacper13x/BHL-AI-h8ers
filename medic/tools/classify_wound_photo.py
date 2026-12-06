@@ -27,8 +27,15 @@ def run(args: ClassifyWoundPhotoArgs, con) -> dict:
                 "error": "vision_unavailable"}
 
     injury = dict(res["injury"])
-    if args.region:
+    body = res.get("body_region")
+    region_note = None
+    if args.region:                              # okolica od operatora zawsze wygrywa
         injury["region"] = args.region
+    elif body:
+        # Model okolic uczono na zdjęciach całej sylwetki. Na zbliżeniu rany myli się z dużą pewnością
+        # (test: 23 z 40 zbliżeń ran uznał za brzuch), więc NIE wpisujemy okolicy automatycznie.
+        region_note = (f"Okolica: zapytaj operatora. Model okolic wskazuje {body['region_pl'].lower()} "
+                       f"({body['confidence']:.0%}), ale jest wiarygodny tylko na zdjęciu całej sylwetki.")
     alts = ", ".join(f"{t['label_pl']} {t['confidence']:.0%}" for t in res["top"][1:])
     lines = [f"Zdjęcie: najpewniej {res['label_pl']} (pewność {res['confidence']:.0%}). Inne możliwości: {alts}."]
     if res["low_confidence"]:
@@ -40,8 +47,11 @@ def run(args: ClassifyWoundPhotoArgs, con) -> dict:
                  "Potwierdź z operatorem i przekaż w register_patient.injuries "
                  f"(identyfikatory: type={injury['type']}"
                  + (f", region={injury['region']}" if injury.get("region") else "") + ").")
+    if region_note:
+        lines.append(region_note)
     injury_pl = {"rodzaj": type_pl, "stopień": injury["severity"], "okolica": region_pl}
     lines.append("Model widzi tylko powierzchnię skóry: nie wyklucza złamania, krwotoku wewnętrznego ani rany postrzałowej.")
     return {"text": "\n".join(lines), "label": res["label"], "confidence": res["confidence"],
             "low_confidence": res["low_confidence"], "top": res["top"], "injury_suggestion": injury, "injury_pl": injury_pl,
-            "patient": args.patient, "sources": ["data/vision/wound_cls_yolo11s.pt", "docs/wound_model/"]}
+            "body_region": body, "patient": args.patient,
+            "sources": ["data/vision/wound_cls_yolo11s_v2.onnx", "data/vision/body_region_yolo11n.onnx", "docs/wound_model/"]}
