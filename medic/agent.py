@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
-from .tools import PUBLIC_REASON_ARG, dispatch_tool, get_tool_definitions
+from .tools import PUBLIC_REASON_ARG, dispatch_tool, get_tool_definitions, resolve_tool_approval
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,7 @@ class Agent:
         messages: list[dict[str, Any]],
         user_text: str,
         on_event: Callable[[str], None] | None = None,
+        confirm_proposal: Callable[[str, str, str], bool] | None = None,
     ) -> AgentResult:
         """`messages` to historia sesji - lista jest modyfikowana w miejscu,
         więc agent pamięta poprzednie wiadomości w tej samej sesji."""
@@ -99,6 +100,16 @@ class Agent:
                 emit(on_event, f"🔧 {call.name}" + (f": {reason}" if isinstance(reason, str) and reason.strip() else ""))
 
                 result = safe_dispatch(call.name, args, user_text)
+                if confirm_proposal is not None:
+                    try:
+                        result = resolve_tool_approval(call.name, result, confirm_proposal)
+                        if result.get("approved") is True:
+                            emit(on_event, f"✅ Zatwierdzono: {call.name}")
+                        elif result.get("approved") is False:
+                            emit(on_event, f"❌ Odrzucono: {call.name}")
+                    except Exception as exc:
+                        print(f"[medic] approval {call.name} error: {exc!r}", file=sys.stderr)
+                        result = {**result, "approved": False, "approval_error": str(exc)}
                 self.trace({"type": "tool", "iteration": iteration, "tool": call.name, "args": args, "result": result})
                 tool_results.append({"tool": call.name, "args": args, "result": result})
                 messages.append(tool_result_message(call, result, self.config.max_tool_output_chars))

@@ -38,6 +38,12 @@ from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
 
+from medic.tools.approvals import (  # noqa: F401
+    commit_proposal,
+    extract_proposal,
+    reject_proposal,
+    resolve_tool_approval,
+)
 from medic.tools.manage_inventory import (  # noqa: F401
     TOOL_DEFINITION as MANAGE_INVENTORY_DEFINITION,
     TOOL_SCHEMA as MANAGE_INVENTORY_SCHEMA,

@@ -24,6 +24,17 @@ from medic.llm_client import OpenAIModelClient  # noqa: E402
 from medic.prompts import SYSTEM_PROMPT  # noqa: E402
 
 
+def _confirm_in_terminal(tool_name: str, title: str, summary: str) -> bool:
+    print(f"\n   [ZGODA OPERATORA — {title}]")
+    for line in summary.splitlines():
+        print(f"   {line}")
+    try:
+        ans = input("   Zatwierdzić? [T/n]: ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return False
+    return ans in ("", "t", "tak", "y", "yes", "1")
+
+
 def main() -> None:
     agent = Agent(OpenAIModelClient.from_environ(os.environ), SYSTEM_PROMPT,
                   AgentConfig(trace_file=ROOT / "logs" / "trace.jsonl"))
@@ -37,7 +48,12 @@ def main() -> None:
             break
         if not text or text.lower() in {"exit", "quit", "koniec"}:
             break
-        result = agent.run(history, text, on_event=lambda e: print(f"   {e}"))
+        result = agent.run(
+            history,
+            text,
+            on_event=lambda e: print(f"   {e}"),
+            confirm_proposal=_confirm_in_terminal,
+        )
         if result.status == "success":
             print(f"medic> {result.final_answer}\n")
         else:
