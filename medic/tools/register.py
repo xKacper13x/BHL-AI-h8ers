@@ -41,7 +41,7 @@ from medic.db import db
 from medic.db.models import Patient, RegisterPatientArgs
 from medic.logic.card import build_card
 from medic.logic.consistency import find_discrepancies, find_image_discrepancies
-from medic.logic.salt_triage import question_for
+from medic.logic.salt_triage import QUESTIONS, question_for
 
 TOOL_NAME = "register_patient"
 REASON_ARG = "reason"
@@ -65,15 +65,30 @@ def _cell_lookup(con):
 # 1. SCHEMAT (to widzi model)
 
 DESCRIPTION = (
-    (RegisterPatientArgs.__doc__ or "").strip() + " "
-    "Jeden ranny = jedno wywołanie; kilku rannych w meldunku = kilka wywołań. "
-    "Pola, którego meldunek nie podaje, NIE wpisuj — nigdy nie zgaduj. "
-    "Gdy narzędzie zwróci status needs_info, zadaj operatorowi pytanie z pola question, "
-    "a jego odpowiedź przekaż w kolejnym wywołaniu z tym samym patient_id."
+    "Zarejestruj lub zaktualizuj poszkodowanego. Wpisuj TYLKO dane z meldunku, resztę pomiń (nie zgaduj). "
+    "Kilku rannych = kilka wywołań."
 )
 
-# Opisy pól są w medic/db/models.py (RegisterPatientArgs) — tam je poprawiajcie.
-PATIENT_ID_HINT = "Podaj TYLKO przy aktualizacji istniejącego rannego (np. 'P-0003'). Nowy ranny: pomiń."
+# Opisy pól są w medic/db/models.py (RegisterPatientArgs) — w schemacie LLM używamy skróconych opisów,
+# żeby cały zestaw narzędzi mieścił się z zapasem w oknie 4096 tokenów.
+PATIENT_ID_HINT = "ID istniejącego rannego przy aktualizacji (np. 'P-0003'); nowy: pomiń."
+COMPACT_HINTS = {
+    "name": "Imię i nazwisko, jeśli podano",
+    "label": "Krótki opis osoby, np. 'kobieta ~60'",
+    "age": "Wiek w latach",
+    "injuries": "Lista obrażeń [{type, region, severity}]",
+    "conditions": "Stany nagłe z listy",
+    "minor_injuries_only": "true tylko gdy wyłącznie drobne rany/otarcia",
+    "treatment_given": "Wykonane już czynności, np. ['staza']",
+    "can_walk": "Czy chodzi samodzielnie",
+    "breathing": "Czy oddycha",
+    "breathing_after_airway": "Gdy nie oddychał: czy zaczął po udrożnieniu",
+    "resp_rate": "Liczba oddechów na minutę",
+    "perfusion": "ok = tętno na nadgarstku jest, poor = brak",
+    "mental_status": "AVPU: A przytomny, V na głos, P na ból, U brak reakcji",
+    "severe_bleeding": "Czy jest masywny krwotok",
+    "bleeding_controlled": "Czy krwotok zatamowano",
+}
 
 IMAGE_PATH_HINT = (
     "Ścieżka do zdjęcia rany, np. 'data/zdjecia/rana1.jpg'. Podaj TYLKO, jeśli operator "
@@ -132,16 +147,19 @@ def _build_parameters() -> dict:
     props = schema.get("properties", {})
     for field in HIDDEN_FIELDS:
         props.pop(field, None)
-    # Odchudzenie zagnieżdżonego InjuryInput: bez wolnotekstowego 'note' (zostaje type, region, severity)
+    # Odchudzenie zagnieżdżonego InjuryInput: bez wolnotekstowego 'note' i długich opisów
     inj_items = (props.get("injuries") or {}).get("items")
     if isinstance(inj_items, dict) and isinstance(inj_items.get("properties"), dict):
+        inj_items.pop("description", None)
         inj_items["properties"].pop("note", None)
+        for sub in inj_items["properties"].values():
+            if isinstance(sub, dict):
+                sub.pop("description", None)
+    for fname, hint in COMPACT_HINTS.items():
+        if fname in props and isinstance(props[fname], dict):
+            props[fname]["description"] = hint
     props["patient_id"] = {"type": ["string", "null"], "description": PATIENT_ID_HINT}
-    props[REASON_ARG] = {
-        "type": "string",
-        "description": "Jedno krótkie zdanie, po co wywołujesz narzędzie.",
-    }
-    schema["required"] = [REASON_ARG]       # reszta opcjonalna: brak = nieznane
+    schema["required"] = []                 # wszystko opcjonalne: brak = nieznane (bez wymuszania 'reason')
     return schema
 
 
@@ -218,6 +236,123 @@ MENTAL_ALIASES = {
 }
 
 
+INJURY_TYPE_ALIASES = {
+    "thermal_burn": "burn",
+    "scald": "burn",
+    "oparzenie": "burn",
+    "poparzenie": "burn",
+    "amputacja": "amputation",
+    "postrzal": "gunshot_wound",
+    "postrzał": "gunshot_wound",
+    "rana postrzalowa": "gunshot_wound",
+    "rana postrzałowa": "gunshot_wound",
+    "rana kluta": "penetrating_wound",
+    "rana kłuta": "penetrating_wound",
+    "rana szarpana": "bleeding_wound",
+    "rana cieta": "bleeding_wound",
+    "rana cięta": "bleeding_wound",
+    "rana krwawiaca": "bleeding_wound",
+    "rana krwawiąca": "bleeding_wound",
+    "laceration": "bleeding_wound",
+    "zlamanie otwarte": "open_fracture",
+    "złamanie otwarte": "open_fracture",
+    "zlamanie": "closed_fracture",
+    "złamanie": "closed_fracture",
+    "fracture": "closed_fracture",
+    "uraz glowy": "head_injury",
+    "uraz głowy": "head_injury",
+    "uraz klatki": "chest_injury",
+    "uraz brzucha": "abdominal_injury",
+    "otarcie": "minor_wound",
+    "skaleczenie": "minor_wound",
+    "stluczenie": "minor_wound",
+    "stłuczenie": "minor_wound",
+    "siniak": "minor_wound",
+    "skrecenie": "sprain",
+    "skręcenie": "sprain",
+    "inne": "other",
+}
+REGION_ALIASES = {
+    "glowa": "head",
+    "głowa": "head",
+    "szyja": "neck",
+    "klatka": "chest",
+    "klatka piersiowa": "chest",
+    "brzuch": "abdomen_pelvis",
+    "miednica": "abdomen_pelvis",
+    "abdomen": "abdomen_pelvis",
+    "pelvis": "abdomen_pelvis",
+    "kregoslup": "spine",
+    "kręgosłup": "spine",
+    "plecy": "spine",
+    "pachwina": "junctional",
+    "pacha": "junctional",
+    "reka": "upper_limb",
+    "ręka": "upper_limb",
+    "dlon": "upper_limb",
+    "dłoń": "upper_limb",
+    "ramie": "upper_limb",
+    "ramię": "upper_limb",
+    "przedramie": "upper_limb",
+    "przedramię": "upper_limb",
+    "nadgarstek": "upper_limb",
+    "hand": "upper_limb",
+    "arm": "upper_limb",
+    "noga": "lower_limb",
+    "udo": "lower_limb",
+    "podudzie": "lower_limb",
+    "kolano": "lower_limb",
+    "stopa": "lower_limb",
+    "kostka": "lower_limb",
+    "leg": "lower_limb",
+    "foot": "lower_limb",
+    "wiele": "multiple",
+    "wielomiejscowe": "multiple",
+}
+SEVERITY_ALIASES = {
+    "lekki": "lekki",
+    "lekkie": "lekki",
+    "drobny": "lekki",
+    "mild": "lekki",
+    "minor": "lekki",
+    "low": "lekki",
+    "umiarkowany": "umiarkowany",
+    "umiarkowane": "umiarkowany",
+    "sredni": "umiarkowany",
+    "średni": "umiarkowany",
+    "moderate": "umiarkowany",
+    "ciezki": "ciężki",
+    "ciężki": "ciężki",
+    "ciezkie": "ciężki",
+    "ciężkie": "ciężki",
+    "powazny": "ciężki",
+    "poważny": "ciężki",
+    "severe": "ciężki",
+    "krytyczny": "krytyczny",
+    "krytyczne": "krytyczny",
+    "critical": "krytyczny",
+}
+
+
+def _normalize_injury(item: Any) -> Any:
+    if isinstance(item, str):
+        low = item.strip().lower()
+        return {"type": INJURY_TYPE_ALIASES.get(low, low)}
+    if not isinstance(item, dict):
+        return item
+    d = dict(item)
+    if isinstance(d.get("type"), str):
+        t = d["type"].strip().lower()
+        d["type"] = INJURY_TYPE_ALIASES.get(t, t)
+    if isinstance(d.get("region"), str):
+        r = d["region"].strip().lower()
+        d["region"] = None if r in UNKNOWN_WORDS else REGION_ALIASES.get(r, r)
+    if isinstance(d.get("severity"), str):
+        s = d["severity"].strip().lower()
+        d["severity"] = None if s in UNKNOWN_WORDS else SEVERITY_ALIASES.get(s, s)
+    return d
+
+
 def _normalize(args: dict[str, Any]) -> dict[str, Any]:
     out = {}
     for key, value in args.items():
@@ -244,6 +379,8 @@ def _normalize(args: dict[str, Any]) -> dict[str, Any]:
             continue
         if key in ("injuries", "conditions", "treatment_given") and not isinstance(value, list):
             value = [value]                  # model podał pojedynczy element zamiast listy
+        if key == "injuries" and isinstance(value, list):
+            value = [_normalize_injury(x) for x in value]
         out[key] = value
     return out
 
@@ -295,6 +432,90 @@ def _image_summary(image: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# 3b. DETERMINISTYCZNE WNIOSKOWANIE KLINICZNE Z TEKSTU MELDUNKU (ABC / SALT)
+
+_CLEAN_TEXT_PRE_RE = re.compile(r"\[ANALIZA ZDJĘCIA.*?\]|!\[[^\]]*\]\([^)]+\)|@\S+", re.DOTALL)
+_SPEECH_POS_RE = re.compile(
+    r"(?<!\bnie\s)(?<!\bbez\s)(?<!\bbrak\s)\b"
+    r"(mówi|mowi|rozmawia|krzyczy|krzycz|odpowiada|skarży|skarzy|woła|wola|prosi|pyta|powiedział|powiedzial)\b",
+    re.IGNORECASE,
+)
+_WALK_POS_RE = re.compile(
+    r"(?<!\bnie\s)\b(chodzi\b|idzie\b|przyszedł|przyszedl|przyszła|przyszla|wszedł|wszedl|weszła|weszla|stoi\s+sam)",
+    re.IGNORECASE,
+)
+_IMMOBILE_RE = re.compile(
+    r"\b(nie\s+chodzi|nie\s+może\s+chodzić|nie\s+moze\s+chodzic|nie\s+wstaje|leży|lezy|na\s+ziemi|znalezion[ya])\b",
+    re.IGNORECASE,
+)
+
+
+def _infer_from_report(
+    parsed: RegisterPatientArgs,
+    raw_report: str,
+    existing: Patient | None,
+) -> RegisterPatientArgs:
+    """Wnioskuje oczywiste fakty fizjologiczne z tekstu operatora, których mały LLM nie wyekstrahował:
+    - Osoba mówiąca ma drożne drogi oddechowe (breathing=True) i jest w kontakcie słownym (mental_status='A').
+    - 'chodzi / przyszedł' -> can_walk=True; 'leży / nie chodzi' -> can_walk=False."""
+    clean = _CLEAN_TEXT_PRE_RE.sub(" ", raw_report or "")
+    updates: dict[str, Any] = {}
+
+    if _SPEECH_POS_RE.search(clean):
+        if parsed.breathing is None and (existing is None or existing.breathing is None):
+            updates["breathing"] = True
+        if parsed.mental_status is None and (existing is None or existing.mental_status is None):
+            updates["mental_status"] = "A"
+
+    if parsed.can_walk is None and (existing is None or existing.can_walk is None):
+        if _IMMOBILE_RE.search(clean):
+            updates["can_walk"] = False
+        elif _WALK_POS_RE.search(clean):
+            updates["can_walk"] = True
+
+    if parsed.label is None and parsed.name is None and (existing is None or (not existing.label and not existing.name)):
+        low = clean.lower()
+        for word, lbl in (("mężczyzna", "mężczyzna"), ("mezczyzna", "mężczyzna"), ("kobieta", "kobieta"), ("dziecko", "dziecko"), ("chłopak", "chłopak"), ("dziewczyna", "dziewczyna")):
+            if re.search(rf"\b{word}\b", low):
+                updates["label"] = lbl
+                break
+
+    return parsed.model_copy(update=updates) if updates else parsed
+
+
+def _build_questions(missing: list[str], discrepancies: list[dict], patient: Patient) -> list[str]:
+    """Buduje kompletną, zwięzłą listę pytań do operatora (żeby zamknąć triaż w 1 odpowiedzi)."""
+    qs: list[str] = []
+    seen: set[str] = set()
+
+    def add(q: str | None) -> None:
+        if q and q not in seen:
+            seen.add(q)
+            qs.append(q)
+
+    # Jeśli nie wiemy, czy ranny chodzi, a SALT potrzebuje oddechu/tętna/oddechów — zapytaj najpierw o chodzenie
+    if patient.can_walk is None and any(f in missing for f in ("breathing", "perfusion", "resp_rate", "mental_status")):
+        if "breathing" in missing:
+            add("Czy ranny oddycha i czy chodzi samodzielnie?")
+        elif "perfusion" in missing and "resp_rate" in missing:
+            add("Czy ranny chodzi samodzielnie? (Jeśli NIE chodzi: czy ma wyczuwalne tętno na nadgarstku i ile oddechów/min?)")
+            missing = [f for f in missing if f not in ("perfusion", "resp_rate")]
+        else:
+            add("Czy ranny chodzi samodzielnie?")
+
+    for f in missing:
+        if f == "breathing" and any("oddycha" in x.lower() for x in qs):
+            continue
+        add(QUESTIONS.get(f))
+
+    for d in discrepancies:
+        add(d.get("question"))
+
+    if not qs:
+        add(question_for(missing) or "Podaj brakujące dane kliniczne poszkodowanego.")
+    return qs
+
+
 # 4. HANDLER
 
 def _summary(p: Patient) -> str:
@@ -337,6 +558,9 @@ def handle(
             return {"ok": False, "error": f"Brak rannego o id {patient_id}. Dostępni ranni: {ids}."}
     else:
         patient_id = db.next_patient_id(con)
+
+    # 2b. deterministyczne wnioskowanie z tekstu (np. 'mówi' -> oddycha i przytomny; 'chodzi' -> can_walk=True)
+    parsed = _infer_from_report(parsed, raw_report, existing)
 
     # 3. kontrola słowami kluczowymi — tylko przy pierwszym meldunku
     #    (aktualizacja to zwykle odpowiedź operatora, np. "nie, nie ma krwotoku" — nie pytamy w kółko)
@@ -383,18 +607,22 @@ def handle(
     if needs_info:
         db.save_patient(con, patient)
         _db_audit(con, audit_payload)
-        question = discrepancies[0]["question"] if discrepancies else question_for(missing)
+        questions = _build_questions(missing, discrepancies, patient)
+        question = questions[0]
         return {
             "ok": False,
             "status": "needs_info",
             "patient_id": patient_id,
+            "label": patient.name or patient.label,
             "missing": missing + [d["field"] for d in discrepancies],
             "question": question,
+            "questions": questions,
             "note": f"Karta {patient_id} zapisana jako szkic, wymaga uzupełnienia. Zadaj operatorowi pytanie, "
                     f"a odpowiedź przekaż z patient_id='{patient_id}'.",
             **image_info,
         }
 
+    patient_snapshot = patient.model_dump(mode="json")
     is_first_finalization = existing is None or existing.triage_color is None
     if dry_run:
         with con:
@@ -419,8 +647,9 @@ def handle(
             "triage_color": patient.triage_color,
             "evac_priority": patient.evac_priority,
             "summary": _summary(patient),
+            "patient_snapshot": patient_snapshot,
             "pending_registration": {
-                "patient": patient.model_dump(mode="json"),
+                "patient": patient_snapshot,
                 "audit_payload": audit_payload,
                 "is_new": is_first_finalization,
                 "had_draft": existing is not None and existing.triage_color is None,
@@ -439,5 +668,6 @@ def handle(
         "triage_color": patient.triage_color,
         "evac_priority": patient.evac_priority,
         "summary": _summary(patient),
+        "patient_snapshot": patient_snapshot,
         **image_info,
     }

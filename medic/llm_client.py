@@ -19,15 +19,26 @@ class OpenAIModelClient:
 
     @classmethod
     def from_environ(cls, env=os.environ) -> "OpenAIModelClient":
-        base_url = env.get("OPENAI_BASE_URL") or "http://localhost:11434/v1"
+        model = (env.get("OPENAI_MODEL") or "qwen2.5:7b").strip()
+        explicit_url = (env.get("OPENAI_BASE_URL") or "").strip()
+        api_key = (env.get("OPENAI_API_KEY") or "").strip()
+        is_openai_cloud = not explicit_url and (
+            api_key.startswith("sk-") or model.startswith(("gpt-", "o1", "o3", "o4"))
+        )
+        base_url = explicit_url or (None if is_openai_cloud else "http://localhost:11434/v1")
         client = OpenAI(
             base_url=base_url,
-            api_key=env.get("OPENAI_API_KEY") or "ollama",
+            api_key=api_key or "ollama",
             timeout=float(env.get("OPENAI_TIMEOUT_SECONDS", "120")),
         )
         temp = env.get("OPENAI_TEMPERATURE")
-        temperature = float(temp) if temp is not None and temp != "" else 0.0
-        return cls(env.get("OPENAI_MODEL", "qwen2.5:7b"), client, temperature)
+        if temp is not None and temp != "":
+            temperature: float | None = float(temp)
+        elif model.startswith(("gpt-5", "o1", "o3", "o4")):
+            temperature = None  # modele rozumujące OpenAI odrzucają parametr temperature
+        else:
+            temperature = 0.0
+        return cls(model, client, temperature)
 
     def complete(self, messages: list[dict], tools: list[dict]) -> ModelResponse:
         instructions, items = to_input(messages)
@@ -52,27 +63,62 @@ class OpenAIModelClient:
         return ModelResponse(final_text=response.output_text)
 
 
-def to_input(messages: list[dict]) -> tuple[str | None, list[dict]]:
-    """Wiadomości z rolami -> (instructions, input) dla Responses API."""
-    system, items = [], []
-    for m in messages:
-        role, content = m.get("role"), m.get("content") or ""
-        if role == "system":
-            system.append(content)
-        elif role == "user":
-            items.append({"role": "user", "content": content})
-        elif role == "assistant":
-            if content:
-                items.append({"role": "assistant", "content": content})
-            for c in m.get("tool_calls") or []:
-                items.append({
-                    "type": "function_call",
-                    "call_id": c["id"],
-                    "name": c["name"],
-                    "arguments": json.dumps(c.get("args", {}), ensure_ascii=False),
-                })
-        elif role == "tool":
-            items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": content})
+MAX_HISTORY_CHARS = int(os.getenv("MEDIC_MAX_HISTORY_CHARS", "4500"))
+MAX_OLD_TOOL_CHARS = 900
+
+
+def to_input(messages: list[dict], max_history_chars: int = MAX_HISTORY_CHARS) -> tuple[str | None, list[dict]]:
+    """Wiadomości z rolami -> (instructions, input) dla Responses API, z przycięciem starej historii pod okno 4096."""
+    system = [m.get("content") or "" for m in messages if m.get("role") == "system"]
+    non_system = [m for m in messages if m.get("role") != "system"]
+
+    # Grupuj w pełne tury (od wiadomości 'user' do kolejnej 'user'), żeby nigdy nie osierocić function_call_output
+    turns: list[list[dict]] = []
+    for m in non_system:
+        if m.get("role") == "user" or not turns:
+            turns.append([m])
+        else:
+            turns[-1].append(m)
+
+    # Przytnij duże wyniki narzędzi w starszych turach, a w razie przekroczenia budżetu odrzuć najstarsze tury
+    selected_turns: list[list[dict]] = []
+    used_chars = 0
+    for idx, turn in enumerate(reversed(turns)):
+        is_latest_turn = idx == 0
+        trimmed_turn: list[dict] = []
+        turn_chars = 0
+        for m in turn:
+            mc = dict(m)
+            content = mc.get("content") or ""
+            if not is_latest_turn and mc.get("role") == "tool" and len(content) > MAX_OLD_TOOL_CHARS:
+                content = content[:MAX_OLD_TOOL_CHARS] + "...[skrót]"
+                mc["content"] = content
+            turn_chars += len(content) + sum(len(json.dumps(c, ensure_ascii=False)) for c in (mc.get("tool_calls") or []))
+            trimmed_turn.append(mc)
+        if selected_turns and used_chars + turn_chars > max_history_chars:
+            break
+        selected_turns.append(trimmed_turn)
+        used_chars += turn_chars
+
+    selected_turns.reverse()
+    items: list[dict] = []
+    for turn in selected_turns:
+        for m in turn:
+            role, content = m.get("role"), m.get("content") or ""
+            if role == "user":
+                items.append({"role": "user", "content": content})
+            elif role == "assistant":
+                if content:
+                    items.append({"role": "assistant", "content": content})
+                for c in m.get("tool_calls") or []:
+                    items.append({
+                        "type": "function_call",
+                        "call_id": c["id"],
+                        "name": c["name"],
+                        "arguments": json.dumps(c.get("args", {}), ensure_ascii=False),
+                    })
+            elif role == "tool":
+                items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": content})
     return "\n\n".join(system) or None, items
 
 

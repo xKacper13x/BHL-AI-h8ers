@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -41,6 +42,7 @@ from medic.db.models import tool_schema
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
 from medic.tools import get_resource_status as _get_resource_status_mod
+from medic.tools import get_status as _get_status_mod
 from medic.tools import get_triage_status as _get_triage_status_mod
 from medic.tools import manage_inventory as _manage_inventory_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
@@ -91,7 +93,7 @@ from medic.tools.supplies import (  # noqa: F401
 )
 
 PUBLIC_REASON_ARG = "reason"
-_REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co wywołujesz narzędzie."}
+_REASON_SCHEMA = {"type": "string", "description": "Krótki powód."}
 
 
 # =============================================================================
@@ -101,12 +103,12 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # Parametr SALT -> słowa, które muszą paść w wiadomości człowieka albo w pytaniu, na które odpowiada
 # (bez polskich znaków, małe litery). Model nie może wpisać parametru, o którym nikt nic nie powiedział.
 _EVIDENCE = {
-    "breathing": ("oddych", "oddech"),
-    "breathing_after_airway": ("oddych", "oddech"),
-    "resp_rate": ("oddech", "oddych", "/min", "na minut"),
-    "perfusion": ("tetn", "puls", "nawrot", "kapilar", "paznok"),
-    "mental_status": ("polece", "wykonuje", "reaguje", "przytom", "odpowiada", "rozmawia", "sciska", "mowi"),
-    "can_walk": ("chodz", "idzie", "stoi", "lezy", "wstac"),
+    "breathing": ("oddych", "oddech", "mowi", "rozmawia", "krzycz", "wola", "skarz", "odpowiada", "prosi", "pyta"),
+    "breathing_after_airway": ("oddych", "oddech", "udrozn"),
+    "resp_rate": ("oddech", "oddych", "/min", "na minut", "w 15"),
+    "perfusion": ("tetn", "puls", "nawrot", "kapilar", "paznok", "nadgarst"),
+    "mental_status": ("polece", "wykonuje", "reaguje", "przytom", "odpowiada", "rozmawia", "sciska", "mowi", "krzycz", "skarz"),
+    "can_walk": ("chodz", "idzie", "przyszedl", "przyszla", "wszedl", "weszla", "stoi", "lezy", "wstac", "wstaje"),
     "severe_bleeding": ("krwaw", "krwot", "krew"),
     "bleeding_controlled": ("krwaw", "krwot", "krew", "staza", "opatrun", "zatamow"),
 }
@@ -147,39 +149,69 @@ def _drop_unconfirmed(args: dict[str, Any], evidence: str) -> list[str]:
 # 0b. Deterministyczne wykrywanie i klasyfikacja zdjęć przed wywołaniem LLM
 # =============================================================================
 
-_MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*<([^>\n]+)>\s*\)|!\[[^\]]*\]\(\s*([^)\s\n]+)\s*\)")
+_MD_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(\s*(?:<([^>\n]+)>|([^)\s\n]+))\s*\)")
 _AT_IMAGE_RE = re.compile(r"@(?:file:)?([^\s<>\"']+\.(?:jpg|jpeg|png|webp|bmp))", re.IGNORECASE)
 _QUOTED_IMAGE_RE = re.compile(r"[\"']([^\"'\n]+\.(?:jpg|jpeg|png|webp|bmp))[\"']", re.IGNORECASE)
 _PLAIN_IMAGE_RE = re.compile(r"(?:^|(?<=[\s:(]))((?:[A-Za-z]:[\\/]|[~./\\]|[A-Za-z0-9_-]+[\\/])[^\s<>\"')]*?\.(?:jpg|jpeg|png|webp|bmp))(?=$|[\s,;.!?)\]])", re.IGNORECASE)
 
 
+def _file_sha256(p: Path) -> str | None:
+    try:
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def extract_image_paths(text: str) -> list[str]:
-    """Wyciąga unikalne ścieżki do obrazów z wiadomości (linki JetBrains Air, @ścieżki, zwykłe ścieżki)."""
+    """Wyciąga unikalne ścieżki do obrazów z wiadomości.
+
+    Obsługuje duplikat z JetBrains Air, gdzie 1 wklejone zdjęcie przychodzi jednocześnie jako:
+      @/Users/.../plik.jpg ![plik.jpg](</Users/.../air/prompt-attachments/AIR_Screenshot_...jpg>)
+    """
     if not text:
         return []
     from medic.vision.wound_classifier import resolve_image
 
-    raw_candidates: list[str] = []
+    at_paths = [m.group(1).strip() for m in _AT_IMAGE_RE.finditer(text) if m.group(1).strip()]
+    at_basenames = {Path(p).name.lower() for p in at_paths}
+
+    md_candidates: list[str] = []
     for m in _MD_IMAGE_RE.finditer(text):
-        raw_candidates.append((m.group(1) or m.group(2) or "").strip())
-    for m in _AT_IMAGE_RE.finditer(text):
-        raw_candidates.append(m.group(1).strip())
-    for m in _QUOTED_IMAGE_RE.finditer(text):
-        raw_candidates.append(m.group(1).strip())
-    for m in _PLAIN_IMAGE_RE.finditer(text):
-        raw_candidates.append(m.group(1).strip())
+        alt = (m.group(1) or "").strip().lower()
+        md_path = (m.group(2) or m.group(3) or "").strip()
+        if not md_path:
+            continue
+        # JetBrains Air tworzy kopię AIR_Screenshot_... z alt-tekstem równym nazwie oryginalnego załącznika @plik
+        if alt and alt in at_basenames:
+            continue
+        if at_paths and "air/prompt-attachments/air_screenshot_" in md_path.replace("\\", "/").lower():
+            continue
+        md_candidates.append(md_path)
+
+    raw_candidates: list[str] = [
+        *at_paths,
+        *md_candidates,
+        *(m.group(1).strip() for m in _QUOTED_IMAGE_RE.finditer(text) if m.group(1).strip()),
+        *(m.group(1).strip() for m in _PLAIN_IMAGE_RE.finditer(text) if m.group(1).strip()),
+    ]
 
     unique: list[str] = []
     seen_keys: set[str] = set()
+    seen_hashes: set[str] = set()
     for cand in raw_candidates:
-        if not cand:
-            continue
         resolved = resolve_image(cand)
         canonical = str(resolved) if resolved is not None else re.sub(r"^@(?:file:)?", "", cand.strip("<>\"' "))
         key = canonical.lower()
-        if key not in seen_keys:
-            seen_keys.add(key)
-            unique.append(canonical)
+        if key in seen_keys:
+            continue
+        if resolved is not None:
+            digest = _file_sha256(resolved)
+            if digest and digest in seen_hashes:
+                continue
+            if digest:
+                seen_hashes.add(digest)
+        seen_keys.add(key)
+        unique.append(canonical)
     return unique
 
 
@@ -191,16 +223,21 @@ def analyze_photo_for_turn(image_path: str) -> tuple[dict[str, Any], str]:
         note = f"[ANALIZA ZDJĘCIA ({Path(image_path).name})]: {res.get('text', res['error'])}"
         return res, note
     sug = res.get("injury_suggestion") or {}
-    finding_pl = (res.get("injury_pl") or {}).get("rodzaj") or res.get("label_pl") or res.get("label") or "rana"
+    raw_label = res.get("label_pl") or (res.get("injury_pl") or {}).get("rodzaj") or res.get("label") or "rana"
     conf_pct = f"{res.get('confidence', 0):.0%}"
-    low_txt = " (NIEPEWNE - zaznacz, że ocena zdjęcia jest niepewna i dopytaj operatora)" if res.get("low_confidence") else ""
-    note = (
-        f"[AUTOMATYCZNA ANALIZA ZDJĘCIA YOLO OFFLINE ({Path(image_path).name})]: "
-        f"rozpoznano '{finding_pl}' (pewność {conf_pct}){low_txt}. "
-        f"Przy wywołaniu register_patient przekaż w injuries: "
-        f'{{"type": "{sug.get("type", "other")}", "severity": "{sug.get("severity", "umiarkowany")}"}} '
-        f"(okolicę wpisz tylko jeśli operator podał ją słownie)."
-    )
+    if res.get("low_confidence"):
+        note = (
+            f"[ANALIZA ZDJĘCIA YOLO OFFLINE ({Path(image_path).name})]: wynik NIEPEWNY "
+            f"('{raw_label}', pewność {conf_pct}). NIE wpisuj tego obrażenia ze zdjęcia do pola injuries — "
+            "wpisz wyłącznie obrażenia podane słownie przez operatora (system sam dopyta o zdjęcie)."
+        )
+    else:
+        note = (
+            f"[ANALIZA ZDJĘCIA YOLO OFFLINE ({Path(image_path).name})]: rozpoznano '{raw_label}' "
+            f"(pewność {conf_pct}). Jeśli operator potwierdził lub wskazał tę ranę, użyj w injuries: "
+            f'{{"type": "{sug.get("type", "other")}", "severity": "{sug.get("severity", "umiarkowany")}"}} '
+            "(region wpisz tylko z opisu słownego)."
+        )
     return res, note
 
 # =============================================================================
@@ -208,7 +245,7 @@ def analyze_photo_for_turn(image_path: str) -> tuple[dict[str, Any], str]:
 # =============================================================================
 
 _MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _manage_inventory_mod,
-            _relieve_staff_mod, _get_triage_status_mod, _get_resource_status_mod]
+            _relieve_staff_mod, _get_triage_status_mod, _get_resource_status_mod, _get_status_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -243,16 +280,12 @@ RELEASE_PATIENT_DEFINITION = {
     "type": "function",
     "function": {
         "name": "release_patient",
-        "description": "Zakończ opiekę nad pacjentem: wypisany / przekazany dalej (evacuated) albo zgon (deceased). "
-                       "Zwalnia miejsce u przypisanego personelu. Użyj, gdy operator pisze np. "
-                       "'Kowalski opatrzony, wypisany', 'P-0002 przekazany do szpitala'.",
+        "description": "Zakończ opiekę nad pacjentem (evacuated = wypisany/przekazany, deceased = zgon) i zwolnij przypisany personel.",
         "parameters": {
             "type": "object",
             "properties": {
-                "patient": {"type": "string",
-                            "description": "Pacjent: imię i nazwisko, opis z etykiety albo ID (P-0002)"},
-                "outcome": {"type": "string", "enum": ["evacuated", "deceased"],
-                            "description": "evacuated = wypisany lub przekazany dalej; deceased = zgon"},
+                "patient": {"type": "string", "description": "Nazwisko, opis lub ID (np. 'P-0002')"},
+                "outcome": {"type": "string", "enum": ["evacuated", "deceased"]},
             },
             "required": ["patient", "outcome"],
         },
@@ -299,16 +332,106 @@ def _with_reason(definition: dict) -> dict:
     return d
 
 
+_COMPACT_WRITE_INVENTORY_DEF = {
+    "type": "function",
+    "function": {
+        "name": "manage_inventory",
+        "description": "Zmień stan magazynu (propozycja dla operatora): wydaj (use), dodaj dostawę (restock) lub ustaw stan (set).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["use", "restock", "set"]},
+                "item": {"type": "string", "description": "Nazwa lub ID sprzętu, np. 'staza', 'hydrożel', 'I10'"},
+                "quantity": {"type": "integer", "description": "Liczba sztuk"},
+            },
+            "required": ["action", "item", "quantity"],
+        },
+    },
+}
+
+_COMPACT_ASSIGN_DEF = {
+    "type": "function",
+    "function": {
+        "name": "assign_specialists",
+        "description": "Zaproponuj przydział personelu dla pacjentów RED/YELLOW.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "patient_ids": {
+                    "type": ["array", "null"],
+                    "items": {"type": "string"},
+                    "description": "Lista ID (np. ['P-0001']); null = wszyscy czekający",
+                },
+            },
+            "required": [],
+        },
+    },
+}
+
+_COMPACT_SUPPLIES_DEF = {
+    "type": "function",
+    "function": {
+        "name": "allocate_supplies",
+        "description": "Zaproponuj przydział sprzętu z apteczki dla pacjentów.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "patient_ids": {
+                    "type": ["array", "null"],
+                    "items": {"type": "string"},
+                    "description": "Lista ID (np. ['P-0001']); null = wszyscy aktywni",
+                },
+            },
+            "required": [],
+        },
+    },
+}
+
+_COMPACT_GUIDANCE_DEF = {
+    "type": "function",
+    "function": {
+        "name": "patient_guidance",
+        "description": "Instrukcje pierwszej pomocy, czerwone flagi i kod QR dla pacjenta lub personelu.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "patient": {"type": "string", "description": "Nazwisko, opis lub ID (np. 'P-0001')"},
+                "audience": {"type": "string", "enum": ["auto", "specialist", "patient"]},
+            },
+            "required": ["patient"],
+        },
+    },
+}
+
+_COMPACT_RELIEVE_DEF = {
+    "type": "function",
+    "function": {
+        "name": "relieve_staff",
+        "description": "Zaproponuj odciążenie przeciążonych lekarzy i zmęczonego personelu.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "staff": {"type": ["string", "null"], "description": "Nazwisko lub ID (np. 'S01'); null = wszyscy"},
+            },
+            "required": [],
+        },
+    },
+}
+
+
 def get_tool_definitions() -> list[dict]:
-    """Narzędzia dla LLM (bez duplikatów nazw; classify_wound_photo działa automatycznie w agent.py)."""
-    defs = [_register.TOOL_DEFINITION, _get_triage_status_mod.TOOL_DEFINITION,
-            _get_resource_status_mod.TOOL_DEFINITION,
-            _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
-            _manage_inventory_mod.TOOL_DEFINITION,
-            tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
-            tool_schema(_relieve_staff_mod.NAME, _relieve_staff_mod.ARGS),
-            RELEASE_PATIENT_DEFINITION]
-    return [_with_reason(d) for d in defs]
+    """Kompaktowy zestaw narzędzi dla LLM (<2000 tokenów łącznie z promptem — mieści się w oknie 4096).
+    Bez wymuszania wolnotekstowego pola 'reason' (eliminuje wtrącenia cyrylicą i oszczędza tokeny)."""
+    return [
+        _register.TOOL_DEFINITION,
+        _get_status_mod.TOOL_DEFINITION,
+        _COMPACT_ASSIGN_DEF,
+        _COMPACT_SUPPLIES_DEF,
+        _COMPACT_GUIDANCE_DEF,
+        _COMPACT_WRITE_INVENTORY_DEF,
+        _COMPACT_RELIEVE_DEF,
+        RELEASE_PATIENT_DEFINITION,
+    ]
 
 
 def _ids_from_names(con, values) -> tuple[list[str] | None, list[str]]:
@@ -356,6 +479,7 @@ def _dispatch(
     dry_run_register: bool = False,
     evidence: str | None = None,
     image_path: str | None = None,
+    auto_assign: bool = True,
 ) -> dict[str, Any]:
     args = {k: v for k, v in (args or {}).items() if k != PUBLIC_REASON_ARG}
     if name == "register_patient":
@@ -368,17 +492,13 @@ def _dispatch(
             result["dropped_unconfirmed"] = dropped
             result["note_for_agent"] = ("Pominięto pola, których operator nie podał: " + ", ".join(dropped)
                                         + ". Zapytaj o nie, nie zgaduj.")
-        # przydział przelicza się sam po każdej zapisanej rejestracji / aktualizacji z oceną triażu
-        # (przy dry_run karta czeka na zatwierdzenie, więc nie ma czego przydzielać)
-        if (not dry_run_register and isinstance(result, dict) and result.get("ok")
-                and result.get("patient_id") and result.get("triage_color")):
+        # przydział personelu tylko dla RED/YELLOW przy wywołaniach skryptowych poza pętlą Agent
+        if (auto_assign and not dry_run_register and isinstance(result, dict) and result.get("ok")
+                and result.get("patient_id") and result.get("triage_color") in ("RED", "YELLOW")):
             msg, waiting = _auto_assign(con, result["patient_id"])
             result["assignment_proposal"] = msg
             if waiting:
                 result["guidance_for_patient"] = _guidance_for(con, result["patient_id"])
-                result["note_for_agent"] = ((result.get("note_for_agent", "") + " ").lstrip()
-                                            + "Pacjent czeka: pokaż guidance_for_patient (instrukcja + QR) "
-                                              "słowo w słowo, nie pisz własnej.")
         return result
     if name == "assign_specialists":
         names = args.pop("patients", None)
@@ -402,6 +522,8 @@ def _dispatch(
         return _supplies.allocate_supplies(patient_ids=ids or None, dry_run=True, con=con)
     if name == "manage_inventory":
         return _manage_inventory_mod.handle(args, con=con, dry_run=True)
+    if name == "get_status":
+        return _get_status_mod.handle(args, con=con)
     if name == "get_triage_status":
         return _get_triage_status_mod.handle(args, con=con)
     if name == "get_resource_status":
@@ -421,6 +543,7 @@ def dispatch_tool(
     dry_run_register: bool = False,
     evidence: str | None = None,
     image_path: str | None = None,
+    auto_assign: bool = True,
 ) -> dict[str, Any]:
     """Wywołanie narzędzia przez agenta. Zmiany w bazie są tylko propozycjami (dry_run) — zatwierdza operator."""
     if con is not None:
@@ -432,6 +555,7 @@ def dispatch_tool(
             dry_run_register=dry_run_register,
             evidence=evidence,
             image_path=image_path,
+            auto_assign=auto_assign,
         )
     own = _db.connect()
     try:
@@ -443,6 +567,7 @@ def dispatch_tool(
             dry_run_register=dry_run_register,
             evidence=evidence,
             image_path=image_path,
+            auto_assign=auto_assign,
         )
     finally:
         own.close()

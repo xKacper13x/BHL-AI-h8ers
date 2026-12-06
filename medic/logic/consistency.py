@@ -114,10 +114,17 @@ def find_image_discrepancies(image: dict, args: RegisterPatientArgs) -> list[dic
     # 1. zdjęcie pokazuje obrażenie, którego nie ma w meldunku
     #    (drobne pomijamy, jeśli meldunek ma już inne obrażenia — zdjęcie mogło dotyczyć innej rany)
     if img_type not in llm_types and not (img_type in MINOR_IMAGE_TYPES and llm_types):
+        if image.get("low_confidence"):
+            q = (
+                f"{seen} Jakie faktycznie obrażenie widać u rannego "
+                "(np. oparzenie, rana krwawiąca, złamanie, stłuczenie) i w której okolicy ciała?"
+            )
+        else:
+            q = f"{seen} Czy potwierdzasz to obrażenie i w której jest okolicy ciała?"
         found.append({
             "field": "injuries",
             "phrases": [image["label_pl"]],
-            "question": f"{seen} Czy ranny ma takie obrażenie? Jeśli tak, w której okolicy ciała?",
+            "question": q,
         })
 
     # 2. meldunek mówi "tylko drobne", a zdjęcie pokazuje coś poważniejszego
