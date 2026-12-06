@@ -128,6 +128,24 @@ python -m medic.logic.qr_card "Jan Kowalski" --dla patient
 python -m medic.logic.qr_card P-0001 --terminal          # render QR in terminal
 ```
 
+## Mobile app (chat with the agent on a phone)
+
+A volunteer talks to the agent in the phone's browser: they describe the casualty, answer questions,
+take a photo of the wound and approve proposals with buttons. Under the hood it uses the same agent, tools
+and database (`data/medic.db`) as JetBrains Air. The server uses only the Python standard library.
+
+```bash
+python -m medic.mobile --host 0.0.0.0      # chat: port 8001
+hostname -I                                # the laptop's address on the network
+```
+
+On a phone connected to the same network, open `http://<laptop_IP>:8001` (include the `http://`).
+
+- The model is configured the same way as for the agent, in `.env` (`OPENAI_BASE_URL`, `OPENAI_MODEL`).
+- Photos are saved to `data/zdjecia/` and attached to the patient once the card is approved (`notes` field).
+- Without `--host 0.0.0.0` the page works only on the laptop itself (`http://localhost:8001`).
+- Public networks often block traffic between devices. If so, connect the laptop to the phone's hotspot.
+  If the phone still can't connect, check the firewall (`sudo ufw allow 8001/tcp`).
 ---
 
 ## Agent Tools
