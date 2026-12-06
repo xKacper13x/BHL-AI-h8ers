@@ -22,6 +22,7 @@ from medic.db import db as _db
 from medic.llm_client import OpenAIModelClient
 from medic.prompts import SYSTEM_PROMPT
 from medic.tools.specialists import assign_specialists as _assign_specialists
+from medic.tools import call as _call_tool
 
 
 def log(msg: str) -> None:
@@ -42,6 +43,26 @@ def proposed_assignments(result) -> list[dict[str, Any]]:
                 found[a["patient_id"]] = a
     return list(found.values())
 
+def refresh_cards(assigned_ids: list[str], unassigned_ids: list[str]) -> str:
+    """Po zmianie przydziału generuje na nowo karty i kody QR (stare pliki są nadpisywane)."""
+    if not assigned_ids and not unassigned_ids:
+        return ""
+    con = _db.connect()
+    out = []
+    try:
+        jobs = ([(pid, "specialist", "Karta dla personelu") for pid in assigned_ids]
+                + [(pid, "patient", "Karta dla pacjenta") for pid in assigned_ids]
+                + [(pid, "patient", "Karta dla pacjenta (wraca do kolejki)") for pid in unassigned_ids])
+        for pid, audience, label in jobs:
+            try:
+                g = _call_tool("patient_guidance", {"patient": pid, "audience": audience}, con)
+                text = g.get("text", "") if isinstance(g, dict) else str(g)
+            except Exception as exc:
+                text = f"⚠️ nie udało się odświeżyć karty: {exc}"
+            out.append(f"\n\n🔄 **{label} {pid} (zaktualizowana):**\n{text}")
+    finally:
+        con.close()
+    return "".join(out)
 
 class MedicAcpAgent(AcpAgent):
     def __init__(self) -> None:
@@ -114,6 +135,9 @@ class MedicAcpAgent(AcpAgent):
                 done = [f"- {a['patient_id']} → {a['staff_name']} ({a['staff_role']})" for a in res.get("assignments", [])]
                 waiting = [f"- {w['patient_id']}: czeka – {w['reason']}" for w in res.get("waiting", [])]
                 msg = "✅ **Zatwierdzono przydział:**\n" + "\n".join(done + waiting or ["- bez zmian"])
+                assigned_ids = [a["patient_id"] for a in res.get("assignments", [])]
+                unassigned_ids = [u["patient_id"] for u in res.get("unassigned_preempted", [])]
+                msg += await asyncio.to_thread(refresh_cards, assigned_ids, unassigned_ids)
             except Exception as exc:
                 log(f"apply error: {exc!r}")
                 msg = f"⚠️ Nie zapisano przydziału: {exc}"
