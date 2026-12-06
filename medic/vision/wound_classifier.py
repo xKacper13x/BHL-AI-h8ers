@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = ROOT / "data" / "vision" / "wound_cls_yolo11s.pt"
@@ -107,8 +108,11 @@ def _backend():
 
 
 def resolve_image(path: str) -> Path | None:
-    p = Path(path.strip().strip('"').strip("'")).expanduser()
-    for cand in (p, Path.cwd() / p, ROOT / p):
+    """'@data/x.jpg', '@file:data/x.jpg', '<...>', ścieżka względna lub pełna -> istniejący plik albo None."""
+    s = path.strip().strip('"').strip("'").strip("<>").strip()
+    s = re.sub(r"^@(file:)?", "", s)
+    p = Path(s).expanduser()
+    for cand in (p, ROOT / p, Path.cwd() / p):
         if cand.is_file():
             return cand.resolve()
     return None
