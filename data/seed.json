@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "staff": "Personel cywilnego szpitala polowego (fikcyjne osoby): zmiana dzienna on_duty=1, nocna on_duty=0 (odpoczywa, można wezwać). Kody kompetencji jak w kodzie (tccc = podstawowa pomoc urazowa). fatigue 0-10, max_load = ilu pacjentów naraz."
+    "staff": "Personel cywilnego szpitala polowego (fikcyjne osoby): zmiana dzienna on_duty=1, nocna on_duty=0 (odpoczywa, można wezwać). Kody kompetencji jak w kodzie (tccc = podstawowa pomoc urazowa). fatigue 0-10, max_load = ilu pacjentów naraz. Demo: S02, S10, S15, S16, S17 mają current_load = max_load (pełne obciążenie na start), jak w wersji z main."
   },
   "staff": [
     {
@@ -35,7 +35,7 @@
         "chest_decompression",
         "burn_care"
       ],
-      "current_load": 0,
+      "current_load": 2,
       "max_load": 2,
       "fatigue": 5,
       "on_duty": 1,
@@ -175,7 +175,7 @@
         "airway_basic",
         "chest_decompression"
       ],
-      "current_load": 0,
+      "current_load": 3,
       "max_load": 3,
       "fatigue": 8,
       "on_duty": 0,
@@ -252,7 +252,7 @@
         "airway_basic",
         "patient_transport"
       ],
-      "current_load": 0,
+      "current_load": 3,
       "max_load": 3,
       "fatigue": 2,
       "on_duty": 1,
@@ -266,7 +266,7 @@
         "tccc",
         "patient_transport"
       ],
-      "current_load": 0,
+      "current_load": 3,
       "max_load": 3,
       "fatigue": 1,
       "on_duty": 1,
@@ -282,7 +282,7 @@
         "patient_transport",
         "radio_comms"
       ],
-      "current_load": 0,
+      "current_load": 2,
       "max_load": 2,
       "fatigue": 3,
       "on_duty": 1,

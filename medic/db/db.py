@@ -370,6 +370,8 @@ def low_stock(con):
 
 
 def use_item(con, item_id: str, amount: int, actor: str = "agent") -> dict:
+    if amount <= 0:
+        raise ValueError("Ilość do wydania musi być dodatnia")
     with con:
         cur = con.execute(
             "UPDATE inventory SET quantity = quantity - ?, updated_at = datetime('now','localtime') "
@@ -379,6 +381,42 @@ def use_item(con, item_id: str, amount: int, actor: str = "agent") -> dict:
         if cur.rowcount == 0:
             raise ValueError(f"Brak {item_id} w ilości {amount}")
         audit(con, actor, "inventory.use", {"item": item_id, "amount": amount})
+    return dict(con.execute("SELECT * FROM inventory WHERE id = ?", (item_id,)).fetchone())
+
+
+def restock_item(con, item_id: str, amount: int, actor: str = "operator") -> dict:
+    """Uzupełnia stan magazynowy pozycji o podaną liczbę sztuk (+amount)."""
+    if amount <= 0:
+        raise ValueError("Ilość uzupełnienia musi być dodatnia")
+    with con:
+        cur = con.execute(
+            "UPDATE inventory SET quantity = quantity + ?, updated_at = datetime('now','localtime') WHERE id = ?",
+            (amount, item_id),
+        )
+        if cur.rowcount == 0:
+            raise ValueError(f"Nie ma pozycji magazynowej {item_id}")
+        audit(con, actor, "inventory.restock", {"item": item_id, "amount": amount})
+    return dict(con.execute("SELECT * FROM inventory WHERE id = ?", (item_id,)).fetchone())
+
+
+def set_item_quantity(con, item_id: str, quantity: int, actor: str = "operator") -> dict:
+    """Ustawia dokładny stan magazynowy pozycji (np. po inwentaryzacji)."""
+    if quantity < 0:
+        raise ValueError("Stan magazynowy nie może być ujemny")
+    with con:
+        old = con.execute("SELECT quantity FROM inventory WHERE id = ?", (item_id,)).fetchone()
+        if old is None:
+            raise ValueError(f"Nie ma pozycji magazynowej {item_id}")
+        con.execute(
+            "UPDATE inventory SET quantity = ?, updated_at = datetime('now','localtime') WHERE id = ?",
+            (quantity, item_id),
+        )
+        audit(
+            con,
+            actor,
+            "inventory.set",
+            {"item": item_id, "old_quantity": old["quantity"], "quantity": quantity},
+        )
     return dict(con.execute("SELECT * FROM inventory WHERE id = ?", (item_id,)).fetchone())
 
 
@@ -573,7 +611,9 @@ def patient_display(p) -> str:
 
 
 def next_patient_id(con) -> str:
-    n = con.execute("SELECT COUNT(*) FROM patients").fetchone()[0] + 1
+    n = con.execute(
+        "SELECT COALESCE(MAX(CAST(SUBSTR(id, 3) AS INTEGER)), 0) + 1 FROM patients WHERE id GLOB 'P-[0-9]*'"
+    ).fetchone()[0]
     return f"P-{n:04d}"
 
 
@@ -585,6 +625,101 @@ def list_staff(con):
 def list_inventory(con):
     from medic.db.models import InventoryItem
     return [InventoryItem.from_row(r) for r in con.execute("SELECT * FROM inventory ORDER BY id")]
+
+
+INVENTORY_ALIASES = {
+    "staza": "I01",
+    "cat": "I01",
+    "opaska uciskowa": "I01",
+    "staza taktyczna": "I01",
+    "izraelski": "I02",
+    "opatrunek osobisty": "I02",
+    "opatrunek izraelski": "I02",
+    "bandaz uciskowy": "I02",
+    "gaza hemostatyczna": "I03",
+    "opatrunek hemostatyczny": "I03",
+    "hemostatyk": "I03",
+    "npa": "I04",
+    "rurka nosowo gardlowa": "I04",
+    "chest seal": "I05",
+    "opatrunek wentylowy": "I05",
+    "opatrunek okluzyjny": "I05",
+    "igla 14g": "I06",
+    "igla odbarczajaca": "I06",
+    "odbarczenie odmy": "I06",
+    "zestaw iv": "I07",
+    "wenflon": "I07",
+    "wklucie": "I07",
+    "dostep dozylny": "I07",
+    "nacl": "I08",
+    "sol fizjologiczna": "I08",
+    "kroplowka": "I08",
+    "nrc": "I09",
+    "koc termiczny": "I09",
+    "folia nrc": "I09",
+    "hydrozel": "I10",
+    "opatrunek hydrozelowy": "I10",
+    "szyna": "I11",
+    "szyna sam": "I11",
+    "nozyce": "I12",
+    "nozyczki": "I12",
+    "rekawiczki": "I13",
+    "pulsoksymetr": "I14",
+    "nosze": "I15",
+    "karta tccc": "I16",
+}
+
+
+def find_inventory(con, query: str) -> list:
+    """Wyszukuje pozycje magazynowe po ID ('I01', 'i1'), aliasie ('staza', 'nrc') lub fragmencie nazwy."""
+    import re
+    q = _norm(query).replace("-", " ").replace("\"", "").strip()
+    q = " ".join(q.split())
+    if not q:
+        return []
+
+    items = list_inventory(con)
+    by_id = {it.id.upper(): it for it in items}
+
+    m = re.fullmatch(r"i-?0*(\d+)", q)
+    if m:
+        exact = by_id.get(f"I{int(m.group(1)):02d}")
+        if exact:
+            return [exact]
+
+    if q.upper() in by_id:
+        return [by_id[q.upper()]]
+
+    if q in INVENTORY_ALIASES and INVENTORY_ALIASES[q] in by_id:
+        return [by_id[INVENTORY_ALIASES[q]]]
+
+    tokens = q.split()
+    scored = []
+    for it in items:
+        norm_name = _norm(it.name).replace("-", " ").replace("\"", "")
+        name_words = norm_name.split()
+        if norm_name == q:
+            score = 0
+        elif all(any(w == t for w in name_words) for t in tokens):
+            score = 1
+        elif all(any(w.startswith(t) for w in name_words) for t in tokens):
+            score = 2
+        elif all(t in norm_name for t in tokens):
+            score = 3
+        else:
+            continue
+        scored.append((score, it.id, it))
+
+    if not scored:
+        return []
+    top = min(s[0] for s in scored)
+    return [s[2] for s in sorted(scored, key=lambda x: x[:2]) if s[0] == top]
+
+
+def resolve_inventory_item(con, query: str):
+    """Zwraca (pozycja, kandydaci): jednoznaczna pozycja albo None i lista kandydatów do wyboru."""
+    found = find_inventory(con, query)
+    return (found[0] if len(found) == 1 else None), found
 
 
 def cli() -> None:

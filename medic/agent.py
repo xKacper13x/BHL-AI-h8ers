@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
-from .tools import PUBLIC_REASON_ARG, dispatch_tool, get_tool_definitions
+from .tools import PUBLIC_REASON_ARG, dispatch_tool, get_tool_definitions, resolve_tool_approval
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,7 @@ class Agent:
         messages: list[dict[str, Any]],
         user_text: str,
         on_event: Callable[[str], None] | None = None,
+        confirm_proposal: Callable[[str, str, str], bool] | None = None,
     ) -> AgentResult:
         """`messages` to historia sesji - lista jest modyfikowana w miejscu,
         więc agent pamięta poprzednie wiadomości w tej samej sesji."""
@@ -98,7 +99,22 @@ class Agent:
                 args = {k: v for k, v in call.args.items() if k != PUBLIC_REASON_ARG}
                 emit(on_event, f"🔧 {call.name}" + (f": {reason}" if isinstance(reason, str) and reason.strip() else ""))
 
-                result = safe_dispatch(call.name, args, user_text)
+                result = safe_dispatch(
+                    call.name,
+                    args,
+                    user_text,
+                    dry_run_register=(confirm_proposal is not None),
+                )
+                if confirm_proposal is not None:
+                    try:
+                        result = resolve_tool_approval(call.name, result, confirm_proposal)
+                        if result.get("approved") is True:
+                            emit(on_event, f"✅ Zatwierdzono: {call.name}")
+                        elif result.get("approved") is False:
+                            emit(on_event, f"❌ Odrzucono: {call.name}")
+                    except Exception as exc:
+                        print(f"[medic] approval {call.name} error: {exc!r}", file=sys.stderr)
+                        result = {**result, "approved": False, "approval_error": str(exc)}
                 self.trace({"type": "tool", "iteration": iteration, "tool": call.name, "args": args, "result": result})
                 tool_results.append({"tool": call.name, "args": args, "result": result})
                 messages.append(tool_result_message(call, result, self.config.max_tool_output_chars))
@@ -120,10 +136,15 @@ class Agent:
 # =============================================================================
 
 
-def safe_dispatch(name: str, args: dict[str, Any], raw_report: str = "") -> dict[str, Any]:
+def safe_dispatch(
+    name: str,
+    args: dict[str, Any],
+    raw_report: str = "",
+    dry_run_register: bool = False,
+) -> dict[str, Any]:
     """Narzędzie nigdy nie wywala pętli - błąd wraca do modelu jako wynik."""
     try:
-        result = dispatch_tool(name, args, raw_report=raw_report)
+        result = dispatch_tool(name, args, raw_report=raw_report, dry_run_register=dry_run_register)
     except Exception as exc:
         print(f"[medic] tool {name} crashed: {exc!r}", file=sys.stderr)
         return {"ok": False, "error": f"Narzędzie {name} zgłosiło błąd: {exc}"}

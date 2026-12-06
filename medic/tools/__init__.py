@@ -16,6 +16,7 @@ Narzędzia widoczne dla LLM:
   register_patient     -> medic/tools/register.py      (walidacja, kontrola słów kluczowych, SALT, zapis)
   assign_specialists   -> medic/tools/specialists.py   (przydział personelu; pacjentów można podać po nazwisku)
   allocate_supplies    -> medic/tools/supplies.py      (przydział sprzętu)
+  manage_inventory     -> medic/tools/manage_inventory.py (stan magazynu, braki, wydanie, dostawa, korekta)
   patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
   classify_wound_photo -> medic/tools/classify_wound_photo.py (rodzaj rany ze zdjęcia, YOLO offline)
   relieve_staff        -> medic/tools/relieve_staff.py     (odciążanie lekarzy i zmęczonego personelu)
@@ -32,11 +33,25 @@ from medic.db.models import tool_schema
 # bo funkcja assign_specialists z specialists.py przesłania nazwę modułu assign_specialists
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
+from medic.tools import manage_inventory as _manage_inventory_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
 from medic.tools import relieve_staff as _relieve_staff_mod
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
+
+from medic.tools.approvals import (  # noqa: F401
+    commit_proposal,
+    extract_proposal,
+    reject_proposal,
+    resolve_tool_approval,
+)
+from medic.tools.manage_inventory import (  # noqa: F401
+    TOOL_DEFINITION as MANAGE_INVENTORY_DEFINITION,
+    TOOL_SCHEMA as MANAGE_INVENTORY_SCHEMA,
+    apply_inventory_change,
+    manage_inventory,
+)
 
 from medic.tools.specialists import (  # noqa: F401
     TOOL_DEFINITION as ASSIGN_SPECIALISTS_DEFINITION,
@@ -61,7 +76,8 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # 1. Narzędzia NAME / ARGS / run(args, con)
 # =============================================================================
 
-_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _relieve_staff_mod]
+_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _manage_inventory_mod,
+            _relieve_staff_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -99,6 +115,7 @@ def _with_reason(definition: dict) -> dict:
 def get_tool_definitions() -> list[dict]:
     """Narzędzia dla LLM (bez duplikatów nazw)."""
     defs = [_register.TOOL_DEFINITION, _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
+            _manage_inventory_mod.TOOL_DEFINITION,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
             tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS),
             tool_schema(_relieve_staff_mod.NAME, _relieve_staff_mod.ARGS)]
@@ -141,13 +158,21 @@ def _auto_assign(con, patient_id: str) -> str:
     return "Przydział bez zmian."
 
 
-def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> dict[str, Any]:
+def _dispatch(
+    name: str,
+    args: dict[str, Any],
+    con,
+    raw_report: str | None,
+    dry_run_register: bool = False,
+) -> dict[str, Any]:
     args = {k: v for k, v in (args or {}).items() if k != PUBLIC_REASON_ARG}
     if name == "register_patient":
         report = raw_report or args.pop("raw_report", None) or ""
-        result = _register.handle(args, con=con, raw_report=report)
-        # przydział przelicza się sam po każdej rejestracji / aktualizacji z oceną triażu
-        if isinstance(result, dict) and result.get("ok") and result.get("patient_id") and result.get("triage_color"):
+        result = _register.handle(args, con=con, raw_report=report, dry_run=dry_run_register)
+        # przydział przelicza się sam po każdej zapisanej rejestracji / aktualizacji z oceną triażu
+        # (przy dry_run karta czeka na zatwierdzenie, więc nie ma czego przydzielać)
+        if (not dry_run_register and isinstance(result, dict) and result.get("ok")
+                and result.get("patient_id") and result.get("triage_color")):
             result["assignment_proposal"] = _auto_assign(con, result["patient_id"])
         return result
     if name == "assign_specialists":
@@ -163,17 +188,25 @@ def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> d
         if isinstance(ids, str):
             ids = [p.strip() for p in ids.split(",") if p.strip()]
         return _supplies.allocate_supplies(patient_ids=ids or None, dry_run=True, con=con)
+    if name == "manage_inventory":
+        return _manage_inventory_mod.handle(args, con=con, dry_run=True)
     if name in TOOLS:
         return call(name, args, con)
     return {"ok": False, "error": f"Nieznane narzędzie: {name}"}
 
 
-def dispatch_tool(name: str, args: dict[str, Any], con=None, raw_report: str | None = None) -> dict[str, Any]:
+def dispatch_tool(
+    name: str,
+    args: dict[str, Any],
+    con=None,
+    raw_report: str | None = None,
+    dry_run_register: bool = False,
+) -> dict[str, Any]:
     """Wywołanie narzędzia przez agenta. Zmiany w bazie są tylko propozycjami (dry_run) — zatwierdza operator."""
     if con is not None:
-        return _dispatch(name, args, con, raw_report)
+        return _dispatch(name, args, con, raw_report, dry_run_register=dry_run_register)
     own = _db.connect()
     try:
-        return _dispatch(name, args, own, raw_report)
+        return _dispatch(name, args, own, raw_report, dry_run_register=dry_run_register)
     finally:
         own.close()
