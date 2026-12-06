@@ -168,7 +168,8 @@ def qr_for_patient(con, patient_id: str, audience: str = "auto") -> tuple[str, P
     p = get_patient(con, patient_id)
     if p is None:
         raise ValueError(f"Nie ma pacjenta {patient_id}")
-    staff_id = p.assigned_staff_id or (p.proposal or {}).get("staff_id")
+    prop = p.proposal if isinstance(p.proposal, dict) else {}
+    staff_id = p.assigned_staff_id or prop.get("staff_id") or (prop.get("specialist") or {}).get("staff_id")
     if audience == "auto":
         audience = "specialist" if staff_id else "patient"
     if audience == "specialist":

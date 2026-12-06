@@ -18,9 +18,9 @@ from acp.interfaces import Client
 from acp.schema import AgentMessageChunk, TextContentBlock
 
 from medic.agent import Agent, AgentConfig
+from medic.db import db as _db
 from medic.llm_client import OpenAIModelClient
 from medic.prompts import SYSTEM_PROMPT
-from medic.tools.specialists import assign_specialists as _assign_specialists
 from medic.tools import call as _call_tool
 
 
@@ -32,36 +32,31 @@ def prompt_text(prompt: list[Any]) -> str:
     return "\n".join(b.text for b in prompt if isinstance(getattr(b, "text", None), str))
 
 
-def proposed_assignments(result) -> list[dict[str, Any]]:
-    """Propozycje przydziału z tej tury (dry_run) - ostatnia propozycja dla danego pacjenta wygrywa."""
-    found: dict[str, dict[str, Any]] = {}
-    for tr in result.tool_results:
-        r = tr.get("result") or {}
-        if tr.get("tool") == "assign_specialists" and r.get("ok") and r.get("dry_run"):
-            for a in r.get("assignments", []):
-                found[a["patient_id"]] = a
-    return list(found.values())
-
-def refresh_cards(assigned_ids: list[str], unassigned_ids: list[str]) -> str:
+def refresh_cards(assigned_ids: list[str], unassigned_ids: list[str], con=None) -> str:
     """Po zmianie przydziału generuje na nowo karty i kody QR (stare pliki są nadpisywane)."""
     if not assigned_ids and not unassigned_ids:
         return ""
-    con = _db.connect()
+    own = _db.connect() if con is None else None
+    c = con if con is not None else own
     out = []
     try:
-        jobs = ([(pid, "specialist", "Karta dla personelu") for pid in assigned_ids]
-                + [(pid, "patient", "Karta dla pacjenta") for pid in assigned_ids]
-                + [(pid, "patient", "Karta dla pacjenta (wraca do kolejki)") for pid in unassigned_ids])
+        jobs = (
+            [(pid, "specialist", "Karta dla personelu") for pid in assigned_ids]
+            + [(pid, "patient", "Karta dla pacjenta") for pid in assigned_ids]
+            + [(pid, "patient", "Karta dla pacjenta (wraca do kolejki)") for pid in unassigned_ids]
+        )
         for pid, audience, label in jobs:
             try:
-                g = _call_tool("patient_guidance", {"patient": pid, "audience": audience}, con)
+                g = _call_tool("patient_guidance", {"patient": pid, "audience": audience}, c)
                 text = g.get("text", "") if isinstance(g, dict) else str(g)
             except Exception as exc:
                 text = f"⚠️ nie udało się odświeżyć karty: {exc}"
             out.append(f"\n\n🔄 **{label} {pid} (zaktualizowana):**\n{text}")
     finally:
-        con.close()
+        if own is not None:
+            own.close()
     return "".join(out)
+
 
 class MedicAcpAgent(AcpAgent):
     def __init__(self) -> None:
@@ -121,39 +116,6 @@ class MedicAcpAgent(AcpAgent):
         log(f"permission outcome ({title}): {outcome!r}")
         option = getattr(outcome, "option_id", None) or getattr(getattr(outcome, "root", None), "option_id", None)
         return option == "approve"
-
-    async def _approve_assignments(self, session_id: str, history: list[dict[str, Any]], result) -> None:
-        proposed = proposed_assignments(result)
-        if not proposed:
-            return
-        lines = [f"{a['patient_id']} ({a['triage_color']}) → {a['staff_name']}, {a['staff_role']}" for a in proposed]
-        approved = await self._ask_permission(session_id, "Zatwierdź przydział personelu: " + "; ".join(lines))
-        ids = [a["patient_id"] for a in proposed]
-
-        if approved:
-            try:
-                # przeliczenie z aktualnym stanem bazy + zapis (kopia zapasowa, transakcja, audyt jako 'operator')
-                res = await asyncio.to_thread(_assign_specialists, patient_ids=ids, dry_run=False, actor="operator")
-                done = [f"- {a['patient_id']} → {a['staff_name']} ({a['staff_role']})" for a in res.get("assignments", [])]
-                waiting = [f"- {w['patient_id']}: czeka – {w['reason']}" for w in res.get("waiting", [])]
-                msg = "✅ **Zatwierdzono przydział:**\n" + "\n".join(done + waiting or ["- bez zmian"])
-                assigned_ids = [a["patient_id"] for a in res.get("assignments", [])]
-                unassigned_ids = [u["patient_id"] for u in res.get("unassigned_preempted", [])]
-                msg += await asyncio.to_thread(refresh_cards, assigned_ids, unassigned_ids)
-            except Exception as exc:
-                log(f"apply error: {exc!r}")
-                msg = f"⚠️ Nie zapisano przydziału: {exc}"
-        else:
-            con = _db.connect()
-            try:
-                with con:
-                    _db.audit(con, "operator", "specialists.reject", {"patients": ids})
-            finally:
-                con.close()
-            msg = "❌ **Operator odrzucił przydział.** Pacjenci zostają w kolejce: " + ", ".join(ids)
-
-        history.append({"role": "assistant", "content": msg})  # agent wie o decyzji w kolejnych turach
-        await self._send(session_id, "\n\n" + msg)
 
     # ------------------------------------------------------------------
     async def prompt(self, session_id: str, prompt: list[Any], **kwargs: Any) -> PromptResponse:

@@ -123,6 +123,21 @@ def render_patient_card(
             lines.append(
                 f"- **Personel ({status_tag}):** {matched['staff_name']} ({matched['staff_role']}){moved}"
             )
+            qr_bundle = (spec_res.get("refreshed_qr") or {}).get(pid) or {}
+            if qr_bundle.get("specialist_qr"):
+                from pathlib import Path
+                sp_q = Path(str(qr_bundle["specialist_qr"])).resolve()
+                lines.append(f"- **Kod QR dla personelu:** [{sp_q.name}](file://{sp_q})")
+            if qr_bundle.get("patient_qr"):
+                from pathlib import Path
+                pt_q = Path(str(qr_bundle["patient_qr"])).resolve()
+                lines.append(f"- **Kod QR dla pacjenta (status przydziału):** [{pt_q.name}](file://{pt_q})")
+            for pre in spec_res.get("unassigned_preempted") or []:
+                pre_id = pre.get("patient_id")
+                if pre_id and pre_id != pid:
+                    lines.append(
+                        f"- 🔄 **Wywłaszczenie (SALT RED > YELLOW):** pacjent **{pre_id}** wraca do kolejki (odświeżono jego kod QR)."
+                    )
         elif wait_row:
             lines.append(f"- **Personel:** ⏳ Czeka w kolejce — {wait_row.get('reason', 'brak wolnego specjalisty')}")
         elif snap.get("required_role"):
@@ -210,6 +225,26 @@ def render_standalone_tool(name: str, result: dict[str, Any]) -> str | None:
         ]
         tag = "✅ **Zatwierdzono przydział personelu:**" if result.get("approved") is True else "📋 **Przydział personelu:**"
         body = "\n".join(done + wait) or "- Brak oczekujących pacjentów wymagających przydziału."
+        refreshed = result.get("refreshed_qr") or {}
+        if refreshed:
+            from pathlib import Path
+            qr_lines = []
+            for r_pid, info in refreshed.items():
+                if info.get("preempted") and info.get("patient_qr"):
+                    qp = Path(str(info["patient_qr"])).resolve()
+                    qr_lines.append(f"- 🔄 **{r_pid}** (powrót do kolejki) — odświeżony QR: [{qp.name}](file://{qp})")
+                else:
+                    parts = []
+                    if info.get("specialist_qr"):
+                        sp = Path(str(info["specialist_qr"])).resolve()
+                        parts.append(f"personel: [{sp.name}](file://{sp})")
+                    if info.get("patient_qr"):
+                        pt = Path(str(info["patient_qr"])).resolve()
+                        parts.append(f"pacjent: [{pt.name}](file://{pt})")
+                    if parts:
+                        qr_lines.append(f"- 🔄 **{r_pid}** — odświeżone kody QR ({', '.join(parts)})")
+            if qr_lines:
+                body += "\n\n**Zaktualizowane karty QR:**\n" + "\n".join(qr_lines)
         return f"{tag}\n{body}"
 
     if name == "allocate_supplies":

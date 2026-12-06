@@ -238,10 +238,34 @@ def commit_proposal(
 
     if tool_name == "assign_specialists":
         backup = apply_assignments(out, con=con, actor=actor)
+        refreshed_qr: dict[str, dict[str, str | None]] = {}
+        assigned_ids = [a["patient_id"] for a in (out.get("assignments") or []) if a.get("patient_id")]
+        unassigned_ids = [u["patient_id"] for u in (out.get("unassigned_preempted") or []) if u.get("patient_id")]
+        if assigned_ids or unassigned_ids:
+            from medic.db.models import PatientGuidanceArgs
+            from medic.tools import patient_guidance as _pg
+            with _connection(con) as c:
+                for pid in assigned_ids:
+                    g_spec = _pg.run(PatientGuidanceArgs(patient=pid, audience="specialist"), c)
+                    g_pat = _pg.run(PatientGuidanceArgs(patient=pid, audience="patient"), c)
+                    refreshed_qr[pid] = {
+                        "specialist_qr": g_spec.get("qr_png"),
+                        "specialist_text": g_spec.get("qr_text"),
+                        "patient_qr": g_pat.get("qr_png"),
+                        "patient_text": g_pat.get("qr_text"),
+                    }
+                for pid in unassigned_ids:
+                    g_wait = _pg.run(PatientGuidanceArgs(patient=pid, audience="patient"), c)
+                    refreshed_qr[pid] = {
+                        "patient_qr": g_wait.get("qr_png"),
+                        "patient_text": g_wait.get("qr_text"),
+                        "preempted": "true",
+                    }
         out["dry_run"] = False
         out["approved"] = True
         out["backup_path"] = backup
-        out["approval_note"] = "Zatwierdzone przez operatora — personel przypisany i obciążenie zaktualizowane."
+        out["refreshed_qr"] = refreshed_qr
+        out["approval_note"] = "Zatwierdzone przez operatora — personel przypisany, obciążenie i kody QR zaktualizowane."
         return out
 
     if tool_name == "release_staff":

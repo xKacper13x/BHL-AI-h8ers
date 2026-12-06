@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from medic.db.db import patient_display, resolve_patient
 from medic.db.models import PatientGuidanceArgs
-from medic.logic.qr_card import qr_for_patient
+from medic.logic.qr_card import MAX_CHARS, _make, qr_for_patient
 from medic.logic.self_care import self_care_plan
 
 NAME = "patient_guidance"
@@ -27,14 +27,20 @@ def _staff_label(con, staff_id: str) -> str:
     return f"{row[0]} ({row[1]})" if row else staff_id
 
 
+def _proposed_or_assigned_staff_id(p) -> str | None:
+    prop = p.proposal if isinstance(p.proposal, dict) else {}
+    return p.assigned_staff_id or prop.get("staff_id") or (prop.get("specialist") or {}).get("staff_id")
+
+
 def _mark_assigned(qr_text: str, qr_png, staff: str) -> str:
-    """Pacjent ma już przydział: zamień status w treści karty i wygeneruj obrazek QR od nowa (nadpisuje plik)."""
+    """Pacjent ma już przydział: zamień status w treści karty i wygeneruj obrazek QR od nowa (UTF-8 ECI)."""
     new_text = qr_text.replace(WAITING_PHRASE, f"przypisano: {staff} – zostań na miejscu, personel jest w drodze")
+    if len(new_text) > MAX_CHARS:
+        new_text = new_text[: MAX_CHARS - 1] + "…"
     if new_text != qr_text and qr_png:
         try:
-            import segno
-            segno.make_qr(new_text, error="m").save(str(qr_png), scale=5, border=2)
-        except Exception:   # noqa: BLE001 — brak segno albo za długi tekst: zostaje tekst, stary obrazek
+            _make(new_text).save(str(qr_png), scale=6, border=3)
+        except Exception:   # noqa: BLE001 — brak segno albo błąd zapisu: zostaje zaktualizowany tekst
             pass
     return new_text
 
@@ -50,7 +56,7 @@ def run(args: PatientGuidanceArgs, con) -> dict:
         return {"text": f"Nie ma w rejestrze pacjenta pasującego do '{args.patient}'.", "error": "not_found"}
     audience = args.audience
     if audience == "auto":
-        audience = "specialist" if (p.assigned_staff_id or (p.proposal or {}).get("staff_id")) else "patient"
+        audience = "specialist" if _proposed_or_assigned_staff_id(p) else "patient"
     qr_text, qr_png = qr_for_patient(con, p.id, audience)
     if audience == "patient" and p.assigned_staff_id:
         qr_text = _mark_assigned(qr_text, qr_png, _staff_label(con, p.assigned_staff_id))
