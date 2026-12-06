@@ -167,14 +167,51 @@ def attach_photo(result, photo_rel: str) -> list[str]:
     return done
 
 
+def analyze_photo(photo_rel: str) -> tuple[str, str]:
+    """YOLO na zdjęciu PRZED modelem językowym (jak w IDE). Zwraca (blok dla agenta, krótki tekst na telefon).
+
+    Wynik trafia do wiadomości jako [ANALIZA ZDJĘCIA ...] — register_patient wycina ten blok z meldunku
+    przy kontroli słów kluczowych, a model dostaje gotową podpowiedź zamiast samej ścieżki do pliku.
+    Wewnątrz bloku nie może być znaku ']' (koniec bloku dla wyrażenia regularnego w register.py)."""
+    import contextlib
+    try:
+        from medic.vision.wound_classifier import classify
+        with contextlib.redirect_stdout(sys.stderr):      # biblioteki ML lubią pisać na stdout
+            r = classify(str(ROOT / photo_rel))
+    except Exception as exc:                               # brak modelu/onnxruntime, uszkodzony plik...
+        print(f"[mobile] YOLO: {exc!r}", file=sys.stderr)
+        reason = str(exc).replace("]", ")")[:200]
+        return (f"[ANALIZA ZDJĘCIA: automatyczne rozpoznawanie niedostępne ({reason}). "
+                f"Oceń ranę z opisu operatora. Plik: {photo_rel}]",
+                f"📷 Rozpoznawanie zdjęcia niedostępne: {reason}")
+    inj = r.get("injury") or {}
+    others = ", ".join(f"{t['label_pl']} {t['confidence']:.0%}" for t in r.get("top", [])[1:])
+    region = r.get("body_region") or {}
+    parts = [f"{r['label_pl']}, pewność {r['confidence']:.0%}",
+             f"sugerowane obrażenie: type={inj.get('type')}" + (f", severity={inj['severity']}" if inj.get("severity") else "")]
+    if region:
+        parts.append(f"okolica ciała: {region.get('region')} ({region.get('region_pl')}, {region.get('confidence', 0):.0%})")
+    if others:
+        parts.append(f"inne możliwości: {others}")
+    if r.get("low_confidence"):
+        parts.append("PEWNOŚĆ NISKA: dopytaj operatora, co to za rana")
+    block = ("[ANALIZA ZDJĘCIA (YOLO offline, już wykonana, NIE wywołuj classify_wound_photo): "
+             + "; ".join(parts).replace("]", ")")
+             + f". Przy register_patient podaj image_path='{photo_rel}'. To podpowiedź, nie diagnoza.]")
+    flag = " (niepewne)" if r.get("low_confidence") else ""
+    return block, f"📷 YOLO: {r['label_pl']} {r['confidence']:.0%}{flag}"
+
+
 def run_turn(session: Session, text: str, photo: str | None = None) -> None:
     session.add("user", text, photo)
     agent_text = text
     photo_rel = None
     if photo:
         photo_rel = f"data/zdjecia/{photo}"
-        # format, który prompt rozpoznaje jako zdjęcie (reguła 1: classify_wound_photo)
-        agent_text = f"{text}\n\n![zdjęcie rany]({PHOTO_DIR / photo})"
+        session.add("step", "📷 Analizuję zdjęcie…")
+        block, short = analyze_photo(photo_rel)
+        session.add("step", short)
+        agent_text = f"{text}\n\n{block}"
     try:
         result = get_agent().run(
             session.history, agent_text,
