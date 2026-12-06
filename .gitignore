@@ -233,6 +233,7 @@ logs/
 .venv/
 data/raw/
 data/qr/
+data/reports/
 vendor/
 logs/
 

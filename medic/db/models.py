@@ -349,6 +349,32 @@ class GetTriageStatusArgs(BaseModel):
     )
 
 
+class GetResourceStatusArgs(BaseModel):
+    """Sprawdza aktualne obłożenie lekarzy i personelu (kto jest wolny, zajęty, zmęczony lub poza dyżurem,
+    kogo ma pod opieką) oraz bieżący stan magazynu (wraz z rezerwacjami w propozycjach i brakami).
+    Opcjonalnie eksportuje gotowy raport do pliku Markdown (.md) lub arkuszy CSV pod Excela.
+    Użyj przy pytaniach: 'którzy lekarze są wolni', 'obłożenie personelu', 'raport zasobów / magazynu'."""
+
+    role: Optional[str] = Field(
+        None,
+        description="Opcjonalny filtr roli personelu, np. 'lekarz', 'chirurg', 'pielęgniarka', 'ratownik'; null = cały personel",
+    )
+    availability: Literal["all", "free", "busy", "off_duty"] = Field(
+        "all",
+        description="Filtr dostępności personelu: all = wszyscy, free = tylko wolni na dyżurze, "
+                    "busy = zajęci/pełni na dyżurze, off_duty = odpoczywający poza dyżurem",
+    )
+    include_inventory: bool = Field(
+        True,
+        description="true = dołącz pełną tabelę stanu magazynowego i braków",
+    )
+    export_format: Literal["none", "markdown", "csv", "both"] = Field(
+        "none",
+        description="Zapis raportu na dysk (data/reports/): none = bez zapisu, markdown = raport .md, "
+                    "csv = arkusze .csv gotowe do otwarcia w Excelu, both = .md i .csv",
+    )
+
+
 def tool_schema(name: str, args_model: type[BaseModel]) -> dict:
     """Schemat narzędzia w formacie Ollama / OpenAI tools."""
     return {
@@ -370,6 +396,7 @@ TOOL_ARGS = {
     "classify_wound_photo": ClassifyWoundPhotoArgs,
     "manage_inventory": ManageInventoryArgs,
     "get_triage_status": GetTriageStatusArgs,
+    "get_resource_status": GetResourceStatusArgs,
 }
 
 
