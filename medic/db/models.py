@@ -320,6 +320,35 @@ class ManageInventoryArgs(BaseModel):
     )
 
 
+class GetTriageStatusArgs(BaseModel):
+    """Pobiera aktualny stan triażu, kolejkę priorytetów (SALT), oczekujące propozycje, obciążenie personelu
+    i braki w magazynie, albo szczegółową kartę i wojskowy raport MIST dla konkretnego pacjenta.
+    Użyj przy pytaniach o kolejkę rannych, tabelę priorytetów, status konkretnej osoby, raport MIST lub zasoby."""
+    model_config = ConfigDict(use_enum_values=True)
+
+    patient: Optional[str] = Field(
+        None,
+        description="Konkretny pacjent — imię i nazwisko, nazwisko, opis z etykiety lub ID (np. 'Kowalski', 'P-0002') "
+                    "— zwraca szczegółową kartę i raport MIST; null = cała kolejka triażowa",
+    )
+    triage_color: Optional[TriageColor] = Field(
+        None,
+        description="Filtr koloru triażu SALT (RED, YELLOW, GREEN, BLACK); null = wszystkie kolory",
+    )
+    status: Optional[PatientStatus] = Field(
+        None,
+        description="Filtr statusu pacjenta (waiting, assigned, evacuated, deceased); null = wszyscy aktywni",
+    )
+    include_inactive: bool = Field(
+        False,
+        description="true = uwzględnij też ewakuowanych (evacuated) i zmarłych (deceased)",
+    )
+    include_resources: bool = Field(
+        True,
+        description="true = dołącz podsumowanie obciążenia personelu i braków w magazynie (low stock)",
+    )
+
+
 def tool_schema(name: str, args_model: type[BaseModel]) -> dict:
     """Schemat narzędzia w formacie Ollama / OpenAI tools."""
     return {
@@ -340,6 +369,7 @@ TOOL_ARGS = {
     "patient_guidance": PatientGuidanceArgs,
     "classify_wound_photo": ClassifyWoundPhotoArgs,
     "manage_inventory": ManageInventoryArgs,
+    "get_triage_status": GetTriageStatusArgs,
 }
 
 
