@@ -37,7 +37,7 @@ class ModelClient(Protocol):
 @dataclass(frozen=True)
 class AgentConfig:
     max_iterations: int = 8
-    max_tool_output_chars: int = 4000
+    max_tool_output_chars: int = 8000
     trace_file: str | Path | None = None
 
 
@@ -67,6 +67,12 @@ class Agent:
     ) -> AgentResult:
         """`messages` to historia sesji - lista jest modyfikowana w miejscu,
         więc agent pamięta poprzednie wiadomości w tej samej sesji."""
+        # Ostatnie pytanie agenta - krótka odpowiedź ("tak") odnosi się do niego.
+        # Tylko gdy pytanie było JEDNO: przy liście pytań samo "tak" jest niejednoznaczne.
+        prev_question = next((m.get("content") or "" for m in reversed(messages)
+                              if m.get("role") == "assistant" and m.get("content")), "")
+        evidence = (prev_question + "\n" + user_text) if prev_question.count("?") == 1 else user_text
+
         if not messages:
             messages.append({"role": "system", "content": self.system_prompt})
         messages.append({"role": "user", "content": user_text})
@@ -104,6 +110,7 @@ class Agent:
                     args,
                     user_text,
                     dry_run_register=(confirm_proposal is not None),
+                    evidence=evidence,
                 )
                 if confirm_proposal is not None:
                     try:
@@ -141,10 +148,12 @@ def safe_dispatch(
     args: dict[str, Any],
     raw_report: str = "",
     dry_run_register: bool = False,
+    evidence: str = "",
 ) -> dict[str, Any]:
     """Narzędzie nigdy nie wywala pętli - błąd wraca do modelu jako wynik."""
     try:
-        result = dispatch_tool(name, args, raw_report=raw_report, dry_run_register=dry_run_register)
+        result = dispatch_tool(name, args, raw_report=raw_report,
+                               dry_run_register=dry_run_register, evidence=evidence)
     except Exception as exc:
         print(f"[medic] tool {name} crashed: {exc!r}", file=sys.stderr)
         return {"ok": False, "error": f"Narzędzie {name} zgłosiło błąd: {exc}"}

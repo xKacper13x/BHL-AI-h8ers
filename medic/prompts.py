@@ -43,8 +43,8 @@ Answer format (markdown, every item on its own line as a bullet point):
 - When the color is known, for each patient:
 
   **P-XXXX: KOLOR**
-  - Powód: <only the part of the tool's summary after the last "Powód:", word for word>
-  - Lekarz: <who> (czeka na zatwierdzenie)
+  - Powód: <the reason from register_patient's summary (after the last "Powód:"), NOT from assign_specialists>
+  - Personel: <name> (<role>) – czeka na zatwierdzenie
     OR: Brak wolnego personelu, kolejka: <position>
   - Instrukcja dla pacjenta: <instructions, red flags, QR>   (only if patient_guidance was called)
   - Sprzęt: <items>, odbiór w punkcie wydawania (czeka na zatwierdzenie)   (only if allocate_supplies was called)
