@@ -1,14 +1,19 @@
 """
-Klasyfikator ran ze zdjęcia — YOLO11s-cls wytrenowany lokalnie, działa offline.
+Rozpoznawanie ze zdjęcia — dwa modele YOLO (klasyfikacja), wytrenowane lokalnie, działają offline.
 
-Model: data/vision/wound_cls_yolo11s.pt (8 klas, ok. 11 MB). Trening i zbiory danych: docs/wound_model/.
-Dwa sposoby uruchomienia (wybierany automatycznie):
-  1. wound_cls_yolo11s.onnx + onnxruntime (lekko: bez PyTorcha i ultralytics, ok. 50 MB zależności),
-  2. wound_cls_yolo11s.pt + ultralytics.
-Bez żadnego z nich narzędzie zwraca czytelny komunikat zamiast wywalać agenta.
+  rana:    data/vision/wound_cls_yolo11s_v2   (YOLO11s-cls, 8 klas: otarcie ... oparzenie_3)
+  okolica: data/vision/body_region_yolo11n    (YOLO11n-cls, 5 regionów z taksonomii: head, chest, ...)
+Trening i zbiory danych: docs/wound_model/.
+
+Każdy model można uruchomić na dwa sposoby (wybierany automatycznie):
+  1. <model>.onnx + onnxruntime (lekko: bez PyTorcha i ultralytics),
+  2. <model>.pt + ultralytics.
+Bez żadnego z nich rana -> VisionUnavailable (narzędzie zwraca komunikat), a okolica jest po prostu pomijana.
 
     from medic.vision.wound_classifier import classify
-    classify("zdjecie.jpg")  # -> {"label": "rana_kluta", "confidence": 0.81, "top": [...], "injury": {...}}
+    classify("zdjecie.jpg")
+    # -> {"label": "rana_kluta", "confidence": 0.81, "top": [...], "injury": {...},
+    #     "body_region": {"region": "upper_limb", "region_pl": "Kończyna górna", "confidence": 0.7, ...}}
 """
 from __future__ import annotations
 
@@ -17,9 +22,14 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-MODEL_PATH = ROOT / "data" / "vision" / "wound_cls_yolo11s.pt"
-ONNX_PATH = MODEL_PATH.with_suffix(".onnx")    # yolo export model=<.pt> format=onnx imgsz=224
-LOW_CONFIDENCE = 0.55   # poniżej: wynik tylko jako podpowiedź, agent ma dopytać
+VISION_DIR = ROOT / "data" / "vision"
+WOUND_MODEL = "wound_cls_yolo11s_v2"
+BODY_MODEL = "body_region_yolo11n"
+# zgodność wstecz: ścieżki modelu ran (inne moduły mogą ich używać)
+MODEL_PATH = VISION_DIR / f"{WOUND_MODEL}.pt"
+ONNX_PATH = VISION_DIR / f"{WOUND_MODEL}.onnx"
+LOW_CONFIDENCE = 0.55        # poniżej: wynik rany tylko jako podpowiedź, agent ma dopytać
+BODY_LOW_CONFIDENCE = 0.6    # poniżej: okolicy nie podpowiadamy jako pewnej
 
 # Klasa modelu -> nazwa po polsku + propozycja obrażenia w słowniku zespołu (InjuryType + stopień)
 CLASS_INFO = {
@@ -35,7 +45,7 @@ CLASS_INFO = {
 
 
 class VisionUnavailable(RuntimeError):
-    """Brak biblioteki ultralytics albo pliku modelu."""
+    """Brak biblioteki (onnxruntime / ultralytics) albo pliku modelu."""
 
 
 def _onnx_names(session) -> dict[int, str]:
@@ -45,19 +55,19 @@ def _onnx_names(session) -> dict[int, str]:
     return {int(k): v for k, v in ast.literal_eval(raw).items()} if raw else {}
 
 
-def _onnx_backend():
-    """Lekka ścieżka: onnxruntime + numpy + Pillow, bez PyTorcha i ultralytics."""
+def _onnx_backend(onnx_path: Path):
+    """Lekka ścieżka: onnxruntime + numpy + Pillow."""
     import numpy as np
     import onnxruntime as ort
     from PIL import Image
 
-    session = ort.InferenceSession(str(ONNX_PATH), providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
     inp = session.get_inputs()[0]
     size = int(inp.shape[2]) if isinstance(inp.shape[2], int) else 224
     names = _onnx_names(session)
 
     def predict(path: Path) -> tuple[list[float], dict[int, str]]:
-        # to samo przygotowanie co w ultralytics (klasyfikacja): krótszy bok -> size, środek size x size, /255
+        # przygotowanie jak w ultralytics (klasyfikacja): krótszy bok -> size, środek size x size, /255
         img = Image.open(path).convert("RGB")
         w, h = img.size
         scale = size / min(w, h)
@@ -75,9 +85,9 @@ def _onnx_backend():
     return predict
 
 
-def _ultralytics_backend():
+def _ultralytics_backend(pt_path: Path):
     from ultralytics import YOLO
-    model = YOLO(str(MODEL_PATH))
+    model = YOLO(str(pt_path))
 
     def predict(path: Path) -> tuple[list[float], dict[int, str]]:
         r = model(str(path), verbose=False)[0]
@@ -86,24 +96,25 @@ def _ultralytics_backend():
     return predict
 
 
-@lru_cache(maxsize=1)
-def _backend():
+@lru_cache(maxsize=4)
+def _backend(model_name: str = WOUND_MODEL):
     """Najpierw ONNX (lekko, offline), potem ultralytics (.pt)."""
+    onnx_path, pt_path = VISION_DIR / f"{model_name}.onnx", VISION_DIR / f"{model_name}.pt"
     errors = []
-    if ONNX_PATH.exists():
+    if onnx_path.exists():
         try:
-            return _onnx_backend()
+            return _onnx_backend(onnx_path)
         except ImportError as e:
             errors.append(f"ONNX: brak {e.name} (pip install onnxruntime numpy pillow)")
     else:
-        errors.append(f"brak {ONNX_PATH.relative_to(ROOT)}")
-    if MODEL_PATH.exists():
+        errors.append(f"brak {onnx_path.relative_to(ROOT)}")
+    if pt_path.exists():
         try:
-            return _ultralytics_backend()
+            return _ultralytics_backend(pt_path)
         except ImportError:
             errors.append("brak ultralytics")
     else:
-        errors.append(f"brak {MODEL_PATH.relative_to(ROOT)}")
+        errors.append(f"brak {pt_path.relative_to(ROOT)}")
     raise VisionUnavailable("; ".join(errors))
 
 
@@ -118,11 +129,28 @@ def resolve_image(path: str) -> Path | None:
     return None
 
 
+def classify_body_region(img: Path) -> dict | None:
+    """Okolica ciała na zdjęciu (podpowiedź). None, gdy model okolic jest niedostępny."""
+    try:
+        probs, names = _backend(BODY_MODEL)(img)
+    except VisionUnavailable:
+        return None
+    from medic.logic import taxonomy
+    regions_pl = {r["id"]: r["name_pl"] for r in taxonomy.load()["regions"]}
+    order = sorted(range(len(probs)), key=lambda i: probs[i], reverse=True)
+    best = order[0]
+    region = names.get(best, str(best))
+    return {"region": region, "region_pl": regions_pl.get(region, region),
+            "confidence": round(probs[best], 3), "low_confidence": probs[best] < BODY_LOW_CONFIDENCE,
+            "top": [{"region": names.get(i, str(i)), "region_pl": regions_pl.get(names.get(i, str(i)), names.get(i, str(i))),
+                     "confidence": round(probs[i], 3)} for i in order[:3]]}
+
+
 def classify(image_path: str, top_k: int = 3) -> dict:
     img = resolve_image(image_path)
     if img is None:
         raise FileNotFoundError(f"Nie znaleziono zdjęcia: {image_path}")
-    probs, names = _backend()(img)
+    probs, names = _backend(WOUND_MODEL)(img)
     order = sorted(range(len(probs)), key=lambda i: probs[i], reverse=True)[:top_k]
     top = []
     for i in order:
@@ -135,4 +163,4 @@ def classify(image_path: str, top_k: int = 3) -> dict:
               "note": f"ze zdjęcia: {best['label_pl']} (pewność {best['confidence']:.0%})"}
     return {"image": str(img), "label": best["label"], "label_pl": best["label_pl"],
             "confidence": best["confidence"], "low_confidence": best["confidence"] < LOW_CONFIDENCE,
-            "top": top, "injury": injury}
+            "top": top, "injury": injury, "body_region": classify_body_region(img)}
