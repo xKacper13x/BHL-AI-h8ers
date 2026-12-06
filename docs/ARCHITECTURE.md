@@ -12,7 +12,7 @@ System rozdziela **ekstrakcję intencji i parametrów z chaotycznego języka pol
 flowchart TD
     U["Operator (JetBrains Air / Terminal CLI)"] -->|ACP stdio / CLI| S["MedicAcpAgent / scripts/chat.py"]
     S --> V{"Wykryto ścieżkę zdjęcia?<br/>(extract_image_paths + dedup Air)"}
-    V -->|Tak, 1 zdjęcie| Y["YOLO11 ONNX offline<br/>(wound_cls_yolo11s_v2)"]
+    V -->|Tak, 1 zdjęcie| Y["YOLO11 ONNX offline<br/>(wound_cls_yolo11s)"]
     V -->|>1 zdjęć| B["Blokada: poproś o 1 zdjęcie / ranny"]
     V -->|Nie| A["Agent.run()"]
     Y -->|Notatka YOLO| A
@@ -108,7 +108,7 @@ Tabela `audit_log` przechowuje łańcuch kryptograficzny **SHA-256** (`prev_hash
 
 ## 5. Moduł wizyjny offline (`medic/vision/`)
 
-- **Klasyfikator ran**: `data/vision/wound_cls_yolo11s_v2.onnx` (YOLO11s-cls, 8 klas: `otarcie`, `siniak`, `skaleczenie`, `rana_szarpana`, `rana_kluta`, `oparzenie_1`, `oparzenie_2`, `oparzenie_3`). Próg pewności: `LOW_CONFIDENCE = 0.55`.
+- **Klasyfikator ran**: `data/vision/wound_cls_yolo11s.onnx` (YOLO11s-cls, 8 klas: `otarcie`, `siniak`, `skaleczenie`, `rana_szarpana`, `rana_kluta`, `oparzenie_1`, `oparzenie_2`, `oparzenie_3`). Próg pewności: `LOW_CONFIDENCE = 0.55`.
 - **Klasyfikator okolicy ciała**: `data/vision/body_region_yolo11n.onnx` (pomocniczy, z wyraźnym zastrzeżeniem o wiarygodności wyłącznie dla ujęć całej sylwetki).
 - **Uruchamianie na CPU**: `onnxruntime` + `numpy` + `Pillow` (bez konieczności instalacji PyTorcha i `ultralytics`). Metryki treningu i macierze pomyłek znajdują się w `docs/wound_model/`.
 
