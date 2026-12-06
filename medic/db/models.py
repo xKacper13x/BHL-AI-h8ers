@@ -293,6 +293,33 @@ class ClassifyWoundPhotoArgs(BaseModel):
     patient: Optional[str] = Field(None, description="Imię i nazwisko pacjenta, jeśli zdjęcie dotyczy konkretnej osoby")
 
 
+class ManageInventoryArgs(BaseModel):
+    """Obsługa magazynu medycznego (apteczki): odczyt pełnego stanu zapasów i rezerwacji, sprawdzenie braków,
+    ręczne wydanie/zużycie sprzętu, uzupełnienie dostawy lub korekta inwentaryzacyjna.
+    Zmiany stanów (use/restock/set) tworzą propozycję czekającą na akceptację operatora."""
+
+    action: Literal["status", "low_stock", "use", "restock", "set"] = Field(
+        "status",
+        description="status = pokaż stan magazynu; low_stock = tylko braki poniżej minimum; "
+                    "use = wydaj/zużyj sprzęt (-quantity); restock = dodaj dostawę (+quantity); "
+                    "set = ustaw dokładny stan (=quantity)",
+    )
+    item: Optional[str] = Field(
+        None,
+        description="Nazwa pozycji, skrót lub ID z magazynu (np. 'staza', 'gaza hemostatyczna', 'hydrożel', 'I10'); "
+                    "wymagane dla use/restock/set, opcjonalny filtr dla status",
+    )
+    quantity: Optional[int] = Field(
+        None,
+        ge=0,
+        description="Liczba sztuk (wymagane >= 1 dla use i restock; >= 0 dla set)",
+    )
+    category: Optional[str] = Field(
+        None,
+        description="Opcjonalny filtr kategorii dla status (np. 'krwotok', 'oddychanie', 'krążenie', 'oparzenia')",
+    )
+
+
 def tool_schema(name: str, args_model: type[BaseModel]) -> dict:
     """Schemat narzędzia w formacie Ollama / OpenAI tools."""
     return {
@@ -312,6 +339,7 @@ TOOL_ARGS = {
     "self_care_procedure": SelfCareProcedureArgs,
     "patient_guidance": PatientGuidanceArgs,
     "classify_wound_photo": ClassifyWoundPhotoArgs,
+    "manage_inventory": ManageInventoryArgs,
 }
 
 
