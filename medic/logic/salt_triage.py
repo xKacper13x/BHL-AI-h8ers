@@ -1,4 +1,3 @@
-
 from medic.constants import SERIOUS_INJURIES, TRIAGE_ALGORITHM, InjuryType, TriageColor
 
 COLOR_PL = {"RED": "czerwony", "YELLOW": "żółty", "GREEN": "zielony", "BLACK": "czarny"}
@@ -22,7 +21,13 @@ QUESTIONS = {
     "perfusion": "Czy wyczuwalne jest tętno na nadgarstku (tętno promieniowe)?",
     "resp_rate": "Ile oddechów na minutę ma ranny (albo: czy oddycha szybciej niż 30/min)?",
     "injury_types": "Jakie obrażenia ma ranny?",
+    "minor_injuries_only": "Czy to drobny uraz (otarcie, stłuczenie, skręcenie), czy coś poważniejszego "
+                           "(rana, która mocno krwawi, palec/kończyna wygięta albo podejrzenie złamania)?",
 }
+
+# Obrażenie "other" = model nie umiał go nazwać (np. "boli palec"). Samo w sobie nie mówi,
+# czy uraz jest drobny, więc przy braku minor_injuries_only trzeba dopytać, a nie dawać od razu YELLOW.
+UNSPECIFIED_TYPES = {InjuryType.OTHER.value}
 
 
 def question_for(missing: list[str]) -> str | None:
@@ -55,8 +60,17 @@ def salt_triage(p: dict) -> dict:
     path.append({1: "SORT: bez ruchu / zagrożenie życia", 2: "SORT: celowe ruchy",
                  3: "SORT: chodzi"}[sort])
 
+    types = set(p.get("injury_types") or [])
+    serious_types = {s.value for s in SERIOUS_INJURIES}
+    # nieokreślony uraz bez poważnych obrażeń obok: o drobność pytamy od razu w pierwszej rundzie
+    unclear_injury = (p.get("minor_injuries_only") is None and bool(types & UNSPECIFIED_TYPES)
+                      and not (types & serious_types))
+
     def need(*fields):
-        return {"color": None, "missing": list(fields), "path": path, "warnings": warnings,
+        fields = list(fields)
+        if unclear_injury and "minor_injuries_only" not in fields:
+            fields.append("minor_injuries_only")
+        return {"color": None, "missing": fields, "path": path, "warnings": warnings,
                 "sort_priority": sort}
 
     # dziecko
@@ -110,7 +124,6 @@ def salt_triage(p: dict) -> dict:
         else:
             missing.append("resp_rate")
 
-    types = set(p.get("injury_types") or [])
     bleeding = p.get("severe_bleeding")
     if bleeding is None and types & BLEEDING_PRONE_TYPES:
         # Rana, która może krwawić masywnie, a meldunek o tym milczy - dopytaj (MARCH: M - massive bleeding)
@@ -148,6 +161,8 @@ def salt_triage(p: dict) -> dict:
                 path.append("stan nagły bez obrażeń mechanicznych")
                 return _result("YELLOW", path, warnings, sort)
             return need("injury_types")
+        if unclear_injury:
+            return need("minor_injuries_only")
         minor = types <= MINOR_TYPES
     if minor:
         path.append("tylko drobne obrażenia")
@@ -183,6 +198,8 @@ if __name__ == "__main__":
                                                    "breathing_after_airway": False}),
         ("chodzi, rana postrzałowa ręki, o krwotoku nic", {"can_walk": True,
                                                          "injury_types": ["gunshot_wound"]}),
+        ("chodzi, boli palec (obrażenie: inne)", {"can_walk": True, "injury_types": ["other"]}),
+        ("chodzi, boli palec, drobne", {"can_walk": True, "injury_types": ["other"], "minor_injuries_only": True}),
         ("chodzi, urwana ręka, krwotok, brak info o stazie",
          {"can_walk": True, "severe_bleeding": True, "injury_types": ["amputation"]}),
     ]
