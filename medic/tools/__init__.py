@@ -14,6 +14,7 @@ Dwa sposoby użycia:
 
 Narzędzia widoczne dla LLM:
   register_patient     -> medic/tools/register.py      (walidacja, kontrola słów kluczowych, SALT, zapis)
+  get_triage_status    -> medic/tools/get_triage_status.py (tablica triażowa SALT, zasoby, karta i raport MIST)
   assign_specialists   -> medic/tools/specialists.py   (przydział personelu; pacjentów można podać po nazwisku)
   allocate_supplies    -> medic/tools/supplies.py      (przydział sprzętu)
   patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
@@ -31,10 +32,18 @@ from medic.db.models import tool_schema
 # bo funkcja assign_specialists z specialists.py przesłania nazwę modułu assign_specialists
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
+from medic.tools import get_triage_status as _get_triage_status_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
+
+from medic.tools.get_triage_status import (  # noqa: F401
+    TOOL_DEFINITION as GET_TRIAGE_STATUS_DEFINITION,
+    TOOL_SCHEMA as GET_TRIAGE_STATUS_SCHEMA,
+    build_mist_report,
+    get_triage_status,
+)
 
 from medic.tools.specialists import (  # noqa: F401
     TOOL_DEFINITION as ASSIGN_SPECIALISTS_DEFINITION,
@@ -59,7 +68,7 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # 1. Narzędzia NAME / ARGS / run(args, con)
 # =============================================================================
 
-_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod]
+_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _get_triage_status_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -96,7 +105,8 @@ def _with_reason(definition: dict) -> dict:
 
 def get_tool_definitions() -> list[dict]:
     """Narzędzia dla LLM (bez duplikatów nazw)."""
-    defs = [_register.TOOL_DEFINITION, _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
+    defs = [_register.TOOL_DEFINITION, _get_triage_status_mod.TOOL_DEFINITION,
+            _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
             tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS)]
     return [_with_reason(d) for d in defs]
@@ -136,6 +146,8 @@ def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> d
         if isinstance(ids, str):
             ids = [p.strip() for p in ids.split(",") if p.strip()]
         return _supplies.allocate_supplies(patient_ids=ids or None, dry_run=True, con=con)
+    if name == "get_triage_status":
+        return _get_triage_status_mod.handle(args, con=con)
     if name in TOOLS:
         return call(name, args, con)
     return {"ok": False, "error": f"Nieznane narzędzie: {name}"}
