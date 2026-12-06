@@ -9,7 +9,8 @@
       "distinguish_from": "z czym łatwo pomylić",
       "red_flags": "objawy wymagające natychmiastowej reakcji personelu",
       "related_nature": "powiązany rodzaj urazu z injury_taxonomy.json (jeśli jest)",
-      "self_care": "co pacjent / osoba obok może zrobić w kolejce: level self / bridge / none + instrukcje (bez leków)"
+      "self_care": "co pacjent / osoba obok może zrobić w kolejce: level self / bridge / none + instrukcje (bez leków)",
+      "differential": "Rozróżnianie stanów o podobnych objawach (medic/logic/differential.py): key = objawy/okoliczności kluczowe (bez nich stan nie wygrywa), supporting = pomocnicze, excluded_by = wykluczające, ask = pytanie rozstrzygające."
     },
     "sources": [
       "ICD-10 (WHO) — kody stanów",
@@ -68,6 +69,33 @@
           "Okryj się — utrata ciepła pogarsza wstrząs.",
           "Wołaj personel przy narastającej słabości lub senności."
         ]
+      },
+      "differential": {
+        "key": [
+          "dużo krwi",
+          "stracił krew",
+          "krwotok",
+          "tryska",
+          "leje się krew",
+          "krwawi mocno",
+          "urwana",
+          "amputacja",
+          "rana brzucha",
+          "uraz miednicy"
+        ],
+        "supporting": [
+          "blady",
+          "zimny pot",
+          "szybkie tętno",
+          "słabe tętno",
+          "brak tętna",
+          "słabnie",
+          "odpływa",
+          "zimne ręce",
+          "pragnienie"
+        ],
+        "excluded_by": [],
+        "ask": "Czy stracił dużo krwi albo ma uraz brzucha lub miednicy? Jakie ma tętno na nadgarstku?"
       }
     },
     {
@@ -222,6 +250,40 @@
           "Zdejmij mokre ubranie, okryj się kocem termicznym, przykryj głowę.",
           "Jeśli jesteś przytomny i możesz połknąć — pij ciepłe, słodkie napoje (bez alkoholu)."
         ]
+      },
+      "differential": {
+        "key": [
+          "zimno",
+          "zmarznięty",
+          "wychłodzony",
+          "mróz",
+          "na mrozie",
+          "w śniegu",
+          "mokry",
+          "przemoczony",
+          "wpadł do wody",
+          "długo leżał na zimnie",
+          "zimny jak lód",
+          "przestał się trząść",
+          "niska temperatura ciała"
+        ],
+        "supporting": [
+          "trzęsie się",
+          "drży",
+          "senny",
+          "bełkocze",
+          "splątany",
+          "blady",
+          "sztywny",
+          "wolno oddycha"
+        ],
+        "excluded_by": [
+          "upał",
+          "w słońcu",
+          "gorączka",
+          "gorąca skóra"
+        ],
+        "ask": "Jak długo był na zimnie i czy jest mokry? Trzęsie się, czy już przestał?"
       }
     },
     {
@@ -270,6 +332,37 @@
           "Nie pocieraj i nie ogrzewaj przy ogniu.",
           "Nie chodź na odmrożonych stopach, jeśli nie musisz."
         ]
+      },
+      "differential": {
+        "key": [
+          "nie czuje palców",
+          "odmrożone",
+          "odmrożenie",
+          "palce białe",
+          "białe palce",
+          "palce twarde",
+          "palce sine",
+          "sine palce",
+          "uszy zmarznięte",
+          "zmarznięte uszy",
+          "nos zmarznięty",
+          "zimne palce"
+        ],
+        "supporting": [
+          "zimno",
+          "mróz",
+          "drętwieją",
+          "mrowienie",
+          "pieczenie",
+          "pęcherze"
+        ],
+        "excluded_by": [
+          "upał",
+          "oparzył się",
+          "gorąca woda",
+          "wrzątek"
+        ],
+        "ask": "Czy palce (uszy, nos) są białe, twarde albo sine i czy był na mrozie?"
       }
     },
     {
@@ -318,6 +411,33 @@
           "Pij wodę małymi łykami.",
           "Chłodź skórę mokrym materiałem. Zgłoś się, jeśli po 30 min nie ma poprawy."
         ]
+      },
+      "differential": {
+        "key": [
+          "upał",
+          "w upale",
+          "w słońcu",
+          "przegrzał się",
+          "leje się z niego pot",
+          "nagrzany",
+          "duszno i gorąco"
+        ],
+        "supporting": [
+          "poci się",
+          "skurcze",
+          "osłabienie",
+          "zawroty głowy",
+          "nudności",
+          "ból głowy",
+          "pragnienie"
+        ],
+        "excluded_by": [
+          "zimno",
+          "mróz",
+          "w śniegu",
+          "przestał się pocić"
+        ],
+        "ask": "Czy był w upale albo w nagrzanym pomieszczeniu? Czy dalej się poci?"
       }
     },
     {
@@ -364,6 +484,30 @@
           "Nie podawaj picia osobie splątanej lub nieprzytomnej.",
           "Natychmiast wołaj personel."
         ]
+      },
+      "differential": {
+        "key": [
+          "przestał się pocić",
+          "gorący jak piec",
+          "gorąca sucha skóra",
+          "majaczy w upale",
+          "zasłabł w upale",
+          "drgawki w upale"
+        ],
+        "supporting": [
+          "upał",
+          "gorąca skóra",
+          "dziwnie się zachowuje",
+          "splątany",
+          "drgawki",
+          "nieprzytomny"
+        ],
+        "excluded_by": [
+          "zimno",
+          "mróz",
+          "w śniegu"
+        ],
+        "ask": "Czy skóra jest gorąca i sucha (przestał się pocić)? Czy był w upale?"
       }
     },
     {
@@ -411,6 +555,26 @@
           "Odpocznij w cieniu.",
           "Zgłoś się, jeśli nie możesz pić z powodu wymiotów."
         ]
+      },
+      "differential": {
+        "key": [
+          "nie pił",
+          "nie ma wody",
+          "biegunka",
+          "biegunkę",
+          "wymiotuje od",
+          "nie sika",
+          "suchy w ustach"
+        ],
+        "supporting": [
+          "pragnienie",
+          "osłabienie",
+          "zawroty głowy",
+          "ból głowy",
+          "ciemny mocz"
+        ],
+        "excluded_by": [],
+        "ask": "Kiedy ostatnio pił i oddawał mocz? Czy wymiotuje albo ma biegunkę?"
       }
     },
     {
@@ -461,6 +625,39 @@
           "Po poprawie zjedz coś więcej.",
           "Osoba obok: nie podawaj niczego do ust osobie nieprzytomnej — wołaj personel."
         ]
+      },
+      "differential": {
+        "key": [
+          "cukrzyk",
+          "cukrzyca",
+          "cukrzycę",
+          "insulina",
+          "insulinę",
+          "spadł mu cukier",
+          "niski cukier",
+          "niska glukoza",
+          "nie jadł",
+          "głodny od rana"
+        ],
+        "supporting": [
+          "trzęsą mu się ręce",
+          "drżenie rąk",
+          "zimny pot",
+          "poci się",
+          "dziwnie się zachowuje",
+          "zachowuje się jak pijany",
+          "splątany",
+          "agresywny",
+          "kołatanie serca",
+          "głód"
+        ],
+        "excluded_by": [
+          "cukier w normie",
+          "glukoza w normie",
+          "cukier dobry",
+          "cukier prawidłowy"
+        ],
+        "ask": "Czy ma cukrzycę albo długo nic nie jadł? Jeśli jest glukometr — zmierz cukier."
       }
     },
     {
@@ -651,6 +848,31 @@
           "Nie wracaj do pomieszczenia.",
           "Wołaj personel."
         ]
+      },
+      "differential": {
+        "key": [
+          "agregat",
+          "agregatem",
+          "piecyk",
+          "silnik chodził",
+          "zamknięte pomieszczenie",
+          "kilku naraz",
+          "kilku zasłabło",
+          "wszystkich boli głowa",
+          "boli ich głowa"
+        ],
+        "supporting": [
+          "w schronie",
+          "ból głowy",
+          "nudności",
+          "zawroty głowy",
+          "senny",
+          "zasłabł",
+          "splątany",
+          "wymiotuje"
+        ],
+        "excluded_by": [],
+        "ask": "Czy był w zamkniętym pomieszczeniu z agregatem, piecykiem lub silnikiem? Czy inni mają podobne objawy?"
       }
     },
     {
@@ -838,6 +1060,28 @@
           "Nie jedz i nie pij.",
           "Natychmiast wołaj personel."
         ]
+      },
+      "differential": {
+        "key": [
+          "opadła mu twarz",
+          "krzywa buzia",
+          "opadł kącik ust",
+          "nie może ruszyć ręką",
+          "nie rusza ręką",
+          "nie rusza nogą",
+          "jedna strona nie działa",
+          "nagle przestał mówić",
+          "niedowład"
+        ],
+        "supporting": [
+          "bełkocze",
+          "ból głowy",
+          "zawroty głowy",
+          "zaburzenia widzenia",
+          "splątany"
+        ],
+        "excluded_by": [],
+        "ask": "Czy objawy są po jednej stronie ciała (twarz, ręka, noga)? Niski cukier daje podobne objawy — jeśli jest glukometr, zmierz cukier."
       }
     },
     {

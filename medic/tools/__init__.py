@@ -18,6 +18,7 @@ Narzędzia widoczne dla LLM:
   allocate_supplies    -> medic/tools/supplies.py      (przydział sprzętu)
   patient_guidance     -> medic/tools/patient_guidance.py (co zrobić z pacjentem + kod QR)
   classify_wound_photo -> medic/tools/classify_wound_photo.py (rodzaj rany ze zdjęcia, YOLO offline)
+  relieve_staff        -> medic/tools/relieve_staff.py     (odciążanie lekarzy i zmęczonego personelu)
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from medic.db.models import tool_schema
 from medic.tools import assign_specialists as _assign_specialists_mod
 from medic.tools import classify_wound_photo as _classify_wound_photo_mod
 from medic.tools import patient_guidance as _patient_guidance_mod
+from medic.tools import relieve_staff as _relieve_staff_mod
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
@@ -59,7 +61,7 @@ _REASON_SCHEMA = {"type": "string", "description": "Jedno krótkie zdanie, po co
 # 1. Narzędzia NAME / ARGS / run(args, con)
 # =============================================================================
 
-_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod]
+_MODULES = [_assign_specialists_mod, _patient_guidance_mod, _classify_wound_photo_mod, _relieve_staff_mod]
 TOOLS = {m.NAME: m for m in _MODULES}
 
 
@@ -98,7 +100,8 @@ def get_tool_definitions() -> list[dict]:
     """Narzędzia dla LLM (bez duplikatów nazw)."""
     defs = [_register.TOOL_DEFINITION, _specialists.TOOL_DEFINITION, _supplies.TOOL_SCHEMA,
             tool_schema(_patient_guidance_mod.NAME, _patient_guidance_mod.ARGS),
-            tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS)]
+            tool_schema(_classify_wound_photo_mod.NAME, _classify_wound_photo_mod.ARGS),
+            tool_schema(_relieve_staff_mod.NAME, _relieve_staff_mod.ARGS)]
     return [_with_reason(d) for d in defs]
 
 
@@ -118,11 +121,35 @@ def _ids_from_names(con, values) -> tuple[list[str] | None, list[str]]:
     return ids or None, problems
 
 
+def _auto_assign(con, patient_id: str) -> str:
+    """Propozycja przydziału personelu zaraz po rejestracji (tylko propozycja - zatwierdza operator)."""
+    try:
+        # cała kolejka naraz: inaczej dwóch CZERWONYCH dostałoby propozycję tego samego chirurga,
+        # bo niezatwierdzone propozycje nie zwiększają obciążenia personelu
+        plan = _specialists.handle({}, con=con)
+    except Exception as e:   # noqa: BLE001 — przydział nie może zepsuć rejestracji
+        return f"Nie udało się zaproponować przydziału: {e}"
+    if not plan.get("ok", True):
+        return f"Nie udało się zaproponować przydziału: {plan.get('error')}"
+    for a in plan.get("assignments", []):
+        if a["patient_id"] == patient_id:
+            moved = f" (przeniesiony od {a['reassigned_from']})" if a.get("reassigned_from") else ""
+            return (f"Propozycja przydziału: {a['staff_name']} ({a['staff_role']}){moved}. "
+                    "Wymaga zatwierdzenia przez operatora.")
+    if any(w.get("patient_id") == patient_id for w in plan.get("waiting", [])):
+        return "Brak wolnego personelu z wymaganą kompetencją: pacjent czeka (samopomoc: patient_guidance)."
+    return "Przydział bez zmian."
+
+
 def _dispatch(name: str, args: dict[str, Any], con, raw_report: str | None) -> dict[str, Any]:
     args = {k: v for k, v in (args or {}).items() if k != PUBLIC_REASON_ARG}
     if name == "register_patient":
         report = raw_report or args.pop("raw_report", None) or ""
-        return _register.handle(args, con=con, raw_report=report)
+        result = _register.handle(args, con=con, raw_report=report)
+        # przydział przelicza się sam po każdej rejestracji / aktualizacji z oceną triażu
+        if isinstance(result, dict) and result.get("ok") and result.get("patient_id") and result.get("triage_color"):
+            result["assignment_proposal"] = _auto_assign(con, result["patient_id"])
+        return result
     if name == "assign_specialists":
         names = args.pop("patients", None)
         if names:

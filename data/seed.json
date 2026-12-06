@@ -1,108 +1,12 @@
 {
+  "_meta": {
+    "staff": "Personel cywilnego szpitala polowego (fikcyjne osoby): zmiana dzienna on_duty=1, nocna on_duty=0 (odpoczywa, można wezwać). Kody kompetencji jak w kodzie (tccc = podstawowa pomoc urazowa). fatigue 0-10, max_load = ilu pacjentów naraz."
+  },
   "staff": [
     {
       "id": "S01",
-      "name": "kpt. lek. Anna Wiśniewska",
-      "role": "lekarz",
-      "competencies": [
-        "triage",
-        "tccc",
-        "iv_access",
-        "airway_advanced",
-        "drug_admin",
-        "chest_decompression"
-      ],
-      "current_load": 0,
-      "max_load": 3,
-      "fatigue": 2,
-      "on_duty": 1,
-      "role_id": "lekarz"
-    },
-    {
-      "id": "S02",
-      "name": "st. sierż. Tomasz Kowal",
-      "role": "ratownik medyczny",
-      "competencies": [
-        "triage",
-        "tccc",
-        "iv_access",
-        "airway_basic",
-        "chest_decompression"
-      ],
-      "current_load": 0,
-      "max_load": 3,
-      "fatigue": 4,
-      "on_duty": 1,
-      "role_id": "ratownik"
-    },
-    {
-      "id": "S03",
-      "name": "sierż. Marta Zielińska",
-      "role": "pielęgniarka",
-      "competencies": [
-        "tccc",
-        "iv_access",
-        "drug_admin",
-        "burn_care"
-      ],
-      "current_load": 0,
-      "max_load": 4,
-      "fatigue": 3,
-      "on_duty": 1,
-      "role_id": "pielegniarka"
-    },
-    {
-      "id": "S04",
-      "name": "kpr. Piotr Nowak",
-      "role": "sanitariusz",
-      "competencies": [
-        "tccc",
-        "airway_basic",
-        "patient_transport"
-      ],
-      "current_load": 0,
-      "max_load": 2,
-      "fatigue": 6,
-      "on_duty": 1,
-      "role_id": "sanitariusz"
-    },
-    {
-      "id": "S05",
-      "name": "szer. Kamil Dąbrowski",
-      "role": "kierowca-sanitariusz",
-      "competencies": [
-        "tccc",
-        "driving_c",
-        "patient_transport"
-      ],
-      "current_load": 0,
-      "max_load": 2,
-      "fatigue": 1,
-      "on_duty": 1,
-      "role_id": "kierowca_sanitariusz"
-    },
-    {
-      "id": "S06",
-      "name": "plut. Ewa Lewandowska",
-      "role": "ratownik medyczny",
-      "competencies": [
-        "triage",
-        "tccc",
-        "iv_access",
-        "airway_basic",
-        "radio_comms"
-      ],
-      "current_load": 0,
-      "max_load": 3,
-      "fatigue": 8,
-      "on_duty": 0,
-      "role_id": "ratownik"
-    },
-    {
-      "id": "S07",
-      "name": "mjr lek. Paweł Zawadzki",
+      "name": "dr Katarzyna Malinowska (chirurg urazowy, kierownik zmiany)",
       "role": "lekarz chirurg",
-      "role_id": "chirurg",
       "competencies": [
         "triage",
         "tccc",
@@ -115,13 +19,234 @@
       "current_load": 0,
       "max_load": 2,
       "fatigue": 3,
-      "on_duty": 1
+      "on_duty": 1,
+      "role_id": "chirurg"
+    },
+    {
+      "id": "S02",
+      "name": "lek. Michał Grabowski (chirurg ogólny)",
+      "role": "lekarz chirurg",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_advanced",
+        "drug_admin",
+        "chest_decompression",
+        "burn_care"
+      ],
+      "current_load": 0,
+      "max_load": 2,
+      "fatigue": 5,
+      "on_duty": 1,
+      "role_id": "chirurg"
+    },
+    {
+      "id": "S03",
+      "name": "lek. Joanna Pawlak (anestezjolog)",
+      "role": "lekarz",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_advanced",
+        "drug_admin",
+        "chest_decompression"
+      ],
+      "current_load": 0,
+      "max_load": 2,
+      "fatigue": 2,
+      "on_duty": 1,
+      "role_id": "lekarz"
+    },
+    {
+      "id": "S04",
+      "name": "lek. Tomasz Wróbel (medycyna ratunkowa)",
+      "role": "lekarz",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_advanced",
+        "drug_admin",
+        "chest_decompression"
+      ],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 4,
+      "on_duty": 1,
+      "role_id": "lekarz"
+    },
+    {
+      "id": "S05",
+      "name": "lek. Agata Kamińska (internista)",
+      "role": "lekarz",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "drug_admin"
+      ],
+      "current_load": 0,
+      "max_load": 4,
+      "fatigue": 2,
+      "on_duty": 1,
+      "role_id": "lekarz"
+    },
+    {
+      "id": "S06",
+      "name": "lek. Paweł Sikora (pediatra)",
+      "role": "lekarz",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_advanced",
+        "drug_admin"
+      ],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 1,
+      "on_duty": 0,
+      "role_id": "lekarz"
+    },
+    {
+      "id": "S07",
+      "name": "lek. Natalia Wojciechowska (chirurg urazowy)",
+      "role": "lekarz chirurg",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_advanced",
+        "drug_admin",
+        "chest_decompression",
+        "burn_care"
+      ],
+      "current_load": 0,
+      "max_load": 2,
+      "fatigue": 7,
+      "on_duty": 0,
+      "role_id": "chirurg"
     },
     {
       "id": "S08",
-      "name": "kpr. Agnieszka Kaczmarek",
-      "role": "sanitariuszka",
-      "role_id": "sanitariusz",
+      "name": "Marek Jankowski (ratownik medyczny)",
+      "role": "ratownik medyczny",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_basic",
+        "chest_decompression",
+        "radio_comms"
+      ],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 3,
+      "on_duty": 1,
+      "role_id": "ratownik"
+    },
+    {
+      "id": "S09",
+      "name": "Karolina Dudek (ratowniczka medyczna)",
+      "role": "ratownik medyczny",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_basic",
+        "chest_decompression"
+      ],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 6,
+      "on_duty": 1,
+      "role_id": "ratownik"
+    },
+    {
+      "id": "S10",
+      "name": "Łukasz Mazur (ratownik medyczny)",
+      "role": "ratownik medyczny",
+      "competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_basic",
+        "chest_decompression"
+      ],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 8,
+      "on_duty": 0,
+      "role_id": "ratownik"
+    },
+    {
+      "id": "S11",
+      "name": "Magdalena Krawczyk (pielęgniarka anestezjologiczna)",
+      "role": "pielęgniarka",
+      "competencies": [
+        "tccc",
+        "iv_access",
+        "drug_admin",
+        "airway_basic"
+      ],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 2,
+      "on_duty": 1,
+      "role_id": "pielegniarka"
+    },
+    {
+      "id": "S12",
+      "name": "Barbara Nowicka (pielęgniarka, oparzenia)",
+      "role": "pielęgniarka",
+      "competencies": [
+        "tccc",
+        "iv_access",
+        "drug_admin",
+        "burn_care"
+      ],
+      "current_load": 0,
+      "max_load": 4,
+      "fatigue": 4,
+      "on_duty": 1,
+      "role_id": "pielegniarka"
+    },
+    {
+      "id": "S13",
+      "name": "Anna Szymańska (pielęgniarka)",
+      "role": "pielęgniarka",
+      "competencies": [
+        "tccc",
+        "iv_access",
+        "drug_admin"
+      ],
+      "current_load": 0,
+      "max_load": 4,
+      "fatigue": 3,
+      "on_duty": 1,
+      "role_id": "pielegniarka"
+    },
+    {
+      "id": "S14",
+      "name": "Ewelina Kozłowska (pielęgniarka)",
+      "role": "pielęgniarka",
+      "competencies": [
+        "tccc",
+        "iv_access",
+        "drug_admin"
+      ],
+      "current_load": 0,
+      "max_load": 4,
+      "fatigue": 5,
+      "on_duty": 0,
+      "role_id": "pielegniarka"
+    },
+    {
+      "id": "S15",
+      "name": "Rafał Wieczorek (opiekun medyczny)",
+      "role": "sanitariusz",
       "competencies": [
         "tccc",
         "airway_basic",
@@ -130,7 +255,53 @@
       "current_load": 0,
       "max_load": 3,
       "fatigue": 2,
-      "on_duty": 1
+      "on_duty": 1,
+      "role_id": "sanitariusz"
+    },
+    {
+      "id": "S16",
+      "name": "Dominika Zalewska (opiekunka medyczna)",
+      "role": "sanitariusz",
+      "competencies": [
+        "tccc",
+        "patient_transport"
+      ],
+      "current_load": 0,
+      "max_load": 3,
+      "fatigue": 1,
+      "on_duty": 1,
+      "role_id": "sanitariusz"
+    },
+    {
+      "id": "S17",
+      "name": "Krzysztof Pietrzak (kierowca ambulansu)",
+      "role": "kierowca-sanitariusz",
+      "competencies": [
+        "tccc",
+        "driving_c",
+        "patient_transport",
+        "radio_comms"
+      ],
+      "current_load": 0,
+      "max_load": 2,
+      "fatigue": 3,
+      "on_duty": 1,
+      "role_id": "kierowca_sanitariusz"
+    },
+    {
+      "id": "S18",
+      "name": "Igor Baran (kierowca ambulansu)",
+      "role": "kierowca-sanitariusz",
+      "competencies": [
+        "tccc",
+        "driving_c",
+        "patient_transport"
+      ],
+      "current_load": 0,
+      "max_load": 2,
+      "fatigue": 0,
+      "on_duty": 0,
+      "role_id": "kierowca_sanitariusz"
     }
   ],
   "inventory": [
