@@ -15,3 +15,5 @@ segno
 onnxruntime              # uruchamia model .onnx na CPU, bez PyTorcha
 numpy
 pillow
+# Testy narzędzi: python -m pytest tests -v
+pytest

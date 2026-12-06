@@ -81,7 +81,8 @@ def run(args: RelieveStaffArgs, con) -> dict:
             return {"text": f"Nie ma w personelu osoby pasującej do '{args.staff}'.", "error": "not_found"}
 
     overloaded = [s for s in targets if s.on_duty and (
-        s.fatigue >= args.fatigue_threshold or units[s.id] >= cap[s.id]
+        s.fatigue >= args.fatigue_threshold
+        or (units[s.id] >= cap[s.id] and any(_color(p) in ("YELLOW", "GREEN") for p in held[s.id]))
         or (is_doctor(s) and any(_color(p) in ("YELLOW", "GREEN") for p in held[s.id])))]
 
     handovers, rest, lines = [], [], []
@@ -91,13 +92,14 @@ def run(args: RelieveStaffArgs, con) -> dict:
         for p in light:
             req = resolve_required_competency(p)
             cands = [c for c in staff if c.on_duty and c.id != s.id and _cap.fits(units[c.id], _u(p), cap[c.id])
-                     and c.fatigue < args.fatigue_threshold and staff_matches_requirement(c, req)
-                     and staff_can_handle(c, p)
+                     and c.fatigue < args.fatigue_threshold and staff_can_handle(c, p)
                      and len(_effective_competencies(c)) <= len(_effective_competencies(s))]
             if not cands:
                 continue
             # najmniej wykwalifikowana wystarczająca osoba, potem najmniej obciążona i najmniej zmęczona
-            c = min(cands, key=lambda c: (is_doctor(c), len(_effective_competencies(c)),
+            # kompetencja to preferencja (jak w assign_specialists): twardy warunek to zakres roli
+            c = min(cands, key=lambda c: (is_doctor(c), not staff_matches_requirement(c, req),
+                                          len(_effective_competencies(c)),
                                           c.fatigue + 2 * load[c.id], c.id))
             load[s.id] -= 1
             load[c.id] += 1
