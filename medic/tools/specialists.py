@@ -10,7 +10,8 @@ Kontrakt (zgodnie z medic/db/db.py, models.py, constants.py, register.py i suppl
       * pacjenci bez zakończonego triażu (triage_color IS NULL, czyli needs_info z register_patient)
         oraz BLACK / evacuated / deceased są pomijani (z ostrzeżeniem dla NULL);
       * sortowanie kolejki zgodnie z constants.TRIAGE_ORDER: RED (0) -> YELLOW (1) -> GREEN (2), FIFO;
-      * dobór personelu na służbie (on_duty = 1, current_load < max_load) z wymaganą kompetencją
+      * dobór personelu na służbie (on_duty = 1) z wymaganą kompetencją i wolną pojemnością:
+        jedna osoba prowadzi naraz 1 CZERWONEGO albo 2 ŻÓŁTYCH albo 3 ZIELONYCH (CAPACITY_UNITS),
         minimalizujący wskaźnik obciążenia z db.available_staff(): fatigue + 2 * current_load;
       * wywłaszczanie priorytetowe (preempt=True): gdy dla nowego pacjenta o wyższym priorytecie
         (np. RED) brakuje wolnego specjalisty, przejmuje on slot od już przypisanego pacjenta
@@ -206,6 +207,88 @@ def _effective_competencies(staff: Staff) -> set[str]:
     return comps
 
 
+# Pojemność personelu zależy od koloru triażu: jedna osoba prowadzi naraz
+# 1 CZERWONEGO albo 2 ŻÓŁTYCH albo 3 ZIELONYCH (lub mieszankę, np. 1 ŻÓŁTY + 1 ZIELONY).
+# Liczymy w jednostkach: pełne obłożenie = 6.
+CAPACITY_UNITS = 6
+DOCTOR_ROLE_IDS = {"chirurg", "lekarz"}
+DOCTOR_RESERVE_PENALTY = 20
+COLOR_UNITS = {TriageColor.RED: 6, TriageColor.YELLOW: 3, TriageColor.GREEN: 2}
+UNTRIAGED_UNITS = 2          # pacjent bez koloru u kogoś (szkic karty) - liczymy jak ZIELONY
+
+_ROLES_PATH = Path(__file__).resolve().parents[2] / "data" / "roles.json"
+_SEV_RANK = {"lekki": 1, "umiarkowany": 2, "ciężki": 3, "krytyczny": 4}
+
+
+def _role_limits() -> dict[str, dict]:
+    """Ograniczenia ról z data/roles.json: max_triage (np. YELLOW = bez CZERWONYCH) i natures (rodzaj -> max stopień)."""
+    global _ROLE_LIMITS_CACHE
+    try:
+        return _ROLE_LIMITS_CACHE
+    except NameError:
+        pass
+    try:
+        roles = json.loads(_ROLES_PATH.read_text(encoding="utf-8"))["roles"]
+        _ROLE_LIMITS_CACHE = {r["id"]: {"max_triage": r.get("max_triage"), "natures": r.get("natures") or {},
+                                        "red_domains": r.get("red_domains")}
+                              for r in roles}
+    except (OSError, ValueError, KeyError):
+        _ROLE_LIMITS_CACHE = {}
+    return _ROLE_LIMITS_CACHE
+
+
+# Podział CZERWONYCH między lekarzy: zabiegowi (uraz) i zachowawczy (internistyczny)
+TRAUMA_CONDITIONS = {"hemorrhagic_shock", "tension_pneumothorax", "crush_syndrome", "blast_injury",
+                     "traumatic_brain_injury", "airway_burn_smoke", "electrical_injury"}
+TRAUMA_NATURES = {"amputation", "blood_vessel", "internal_organ", "crush"}
+
+
+def red_domain(patient: Patient) -> str:
+    """'uraz' (amputacje, krwotoki, ciężkie rany/oparzenia, wstrząs krwotoczny ...)
+    albo 'internistyczny' (udar, zawał, hipotermia, hipoglikemia, drgawki, zatrucia ...)."""
+    conds = {_val(c) for c in patient.conditions or []}
+    if conds & TRAUMA_CONDITIONS:
+        return "uraz"
+    for inj in patient.injuries or []:
+        nature = getattr(inj, "nature", None) or (inj.get("nature") if isinstance(inj, dict) else None)
+        sev = _val(getattr(inj, "severity", None) or (inj.get("severity") if isinstance(inj, dict) else None))
+        if nature in TRAUMA_NATURES or sev in ("ciężki", "krytyczny"):
+            return "uraz"
+    if conds:
+        return "internistyczny"
+    return "uraz" if patient.injuries else "internistyczny"
+
+
+def red_tier(staff: Staff, patient: Patient) -> int:
+    """Kolejność kandydatów do CZERWONEGO: 0 = lekarz z właściwej grupy, 1 = rola bez podziału
+    (ratownik, pielęgniarka ...), 2 = lekarz z drugiej grupy (awaryjnie)."""
+    lim = _role_limits().get(staff.role_id or "") or {}
+    domains = lim.get("red_domains")
+    if not domains:
+        return 1
+    return 0 if red_domain(patient) in domains else 2
+
+
+def staff_can_handle(staff: Staff, patient: Patient) -> bool:
+    """Czy rola tej osoby pozwala prowadzić pacjenta: kolor triażu nie pilniejszy niż max_triage roli,
+    a każde obrażenie w zakresie rodzajów i stopni roli. Role bez max_triage (lekarz, chirurg ...) - bez ograniczeń."""
+    lim = _role_limits().get(staff.role_id or "")
+    if not lim or not lim.get("max_triage"):
+        return True
+    color = _parse_color(patient)
+    if color is not None and TRIAGE_ORDER[color] < TRIAGE_ORDER[TriageColor(lim["max_triage"])]:
+        return False
+    for inj in patient.injuries or []:
+        nature = getattr(inj, "nature", None) or (inj.get("nature") if isinstance(inj, dict) else None)
+        sev = _val(getattr(inj, "severity", None) or (inj.get("severity") if isinstance(inj, dict) else None))
+        if not nature:
+            continue
+        allowed = lim["natures"].get(nature)
+        if allowed is None or _SEV_RANK.get(sev, 4) > _SEV_RANK.get(allowed, 0):
+            return False
+    return True
+
+
 def staff_matches_requirement(staff: Staff, requirement: str) -> bool:
     """Check whether staff satisfies required competency (or Polish role alias)."""
     req = (requirement or "tccc").strip().lower()
@@ -227,7 +310,10 @@ def _staff_score(staff: Staff, sim_load: int, color: TriageColor | None = None) 
     n_comp = len(_effective_competencies(staff))
     if color is TriageColor.RED:
         return (staff.fatigue + 2 * sim_load - 2 * n_comp, sim_load, -n_comp, staff.id)
-    return (staff.fatigue + 2 * sim_load, sim_load, len(staff.competencies), staff.id)
+    # ŻÓŁTY / ZIELONY: lekarzy trzymamy dla CZERWONYCH - dostają lżejszego pacjenta dopiero,
+    # gdy nikt inny z wymaganą kompetencją nie ma miejsca
+    doctor_penalty = DOCTOR_RESERVE_PENALTY if (staff.role_id or "") in DOCTOR_ROLE_IDS else 0
+    return (staff.fatigue + 2 * sim_load + doctor_penalty, sim_load, len(staff.competencies), staff.id)
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +390,8 @@ def _plan(
         # Już przypisany pacjent: zachowaj obecnego specjalistę, o ile jest na służbie i ma wymaganą kompetencję
         if p.assigned_staff_id:
             cur_staff = staff_by_id.get(p.assigned_staff_id)
-            if cur_staff is not None and cur_staff.on_duty and staff_matches_requirement(cur_staff, req):
+            if (cur_staff is not None and cur_staff.on_duty and staff_matches_requirement(cur_staff, req)
+                    and staff_can_handle(cur_staff, p)):
                 held_by_staff[cur_staff.id].add(p.id)
                 sim_assigned_to[p.id] = cur_staff.id
                 continue
@@ -330,6 +417,18 @@ def _plan(
     def _sim_load(sid: str) -> int:
         return external_load[sid] + len(held_by_staff[sid])
 
+    def _units(sid: str) -> int:
+        """Zajęte jednostki pojemności (CZERWONY 6, ŻÓŁTY 3, ZIELONY 2; pełne obłożenie = 6)."""
+        st = staff_by_id[sid]
+        ext = 0
+        if external_load[sid]:                 # obciążenie spoza tabeli pacjentów (np. demo w seed.json)
+            ext = round(CAPACITY_UNITS * external_load[sid] / max(1, st.max_load))
+        held = sum(COLOR_UNITS.get(color_of.get(x), UNTRIAGED_UNITS) for x in held_by_staff[sid])
+        return ext + held
+
+    def _fits(sid: str, color: TriageColor) -> bool:
+        return _units(sid) + COLOR_UNITS[color] <= CAPACITY_UNITS
+
     def _queue_sort_key(pid: str) -> tuple[int, str, str]:
         pt = patient_by_id[pid]
         return (TRIAGE_ORDER[color_of[pid]], pt.created_at or "", pt.id)
@@ -346,55 +445,74 @@ def _plan(
         p_color = color_of[pid]
         req = req_of[pid]
 
-        matching_on_duty = [s for s in on_duty_staff if staff_matches_requirement(s, req)]
-        free_candidates = [s for s in matching_on_duty if _sim_load(s.id) < s.max_load]
+        all_matching = [s for s in on_duty_staff
+                        if staff_matches_requirement(s, req) and staff_can_handle(s, patient_by_id[pid])]
+        # CZERWONY: najpierw lekarze z właściwej grupy (uraz / internistyczny), potem pozostali;
+        # w każdej grupie: wolne miejsce, a jeśli brak - wywłaszczenie niższego priorytetu
+        if p_color is TriageColor.RED:
+            tiers = [[s for s in all_matching if red_tier(s, patient_by_id[pid]) == t] for t in (0, 1, 2)]
+        else:
+            tiers = [all_matching]
+        placed = False
+        for tier_no, matching_on_duty in enumerate(tiers):
+            if not matching_on_duty:
+                continue
+            free_candidates = [s for s in matching_on_duty if _fits(s.id, p_color)]
+            if free_candidates:
+                chosen = min(free_candidates, key=lambda s: _staff_score(s, _sim_load(s.id), p_color))
+                held_by_staff[chosen.id].add(pid)
+                sim_assigned_to[pid] = chosen.id
+                placed = True
 
-        if free_candidates:
-            chosen = min(free_candidates, key=lambda s: _staff_score(s, _sim_load(s.id), p_color))
-            held_by_staff[chosen.id].add(pid)
-            sim_assigned_to[pid] = chosen.id
-            continue
-
-        # Brak wolnych miejsc — sprawdź, czy można wywłaszczyć pacjenta o niższym priorytecie
-        evicted_pair: tuple[Staff, str] | None = None
-        if preempt and matching_on_duty:
-            candidates_to_evict: list[tuple[tuple[int, tuple[int, int, int, str]], Staff, str]] = []
-            for s in matching_on_duty:
-                for inc_id in held_by_staff[s.id]:
-                    inc_color = color_of.get(inc_id)
-                    if inc_color is None:
-                        continue
-                    # Wywłaszczamy wyłącznie ściśle niższy priorytet (np. GREEN/YELLOW dla RED, GREEN dla YELLOW)
-                    if TRIAGE_ORDER[inc_color] > TRIAGE_ORDER[p_color]:
-                        candidates_to_evict.append(
-                            ((-TRIAGE_ORDER[inc_color], _staff_score(s, _sim_load(s.id) - 1, p_color)), s, inc_id)
+            if not placed:
+                # Brak wolnych miejsc — wywłaszczamy pacjentów o NIŻSZYM priorytecie, aż zwolni się dość jednostek
+                # (dla CZERWONEGO trzeba całej osoby: zwalniamy jej ZIELONYCH/ŻÓŁTYCH, którzy wracają do kolejki)
+                best_plan: tuple[tuple, Staff, list[str]] | None = None
+                if preempt and matching_on_duty:
+                    need = COLOR_UNITS[p_color]
+                    for s in matching_on_duty:
+                        free = CAPACITY_UNITS - _units(s.id)
+                        lower = sorted(
+                            [x for x in held_by_staff[s.id]
+                             if color_of.get(x) is not None and TRIAGE_ORDER[color_of[x]] > TRIAGE_ORDER[p_color]],
+                            # najpierw najniższy priorytet, przy remisie najpóźniej zarejestrowany (FIFO dla starszych)
+                            key=lambda x: (-TRIAGE_ORDER[color_of[x]], patient_by_id[x].created_at or "", x),
+                            reverse=False,
                         )
-            if candidates_to_evict:
-                # Najniższy priorytet wywłaszczanego (GREEN -> -2 < YELLOW -> -1),
-                # najmniej obciążony specjalista, a przy remisie najpóźniej zarejestrowany pacjent (zachowanie FIFO)
-                candidates_to_evict.sort(
-                    key=lambda item: item[0],
-                )
-                best_key = candidates_to_evict[0][0]
-                tied = [item for item in candidates_to_evict if item[0] == best_key]
-                _, chosen_staff, victim_id = max(
-                    tied,
-                    key=lambda item: (patient_by_id[item[2]].created_at or "", item[2]),
-                )
-                evicted_pair = (chosen_staff, victim_id)
+                        victims: list[str] = []
+                        for v in lower:
+                            if free >= need:
+                                break
+                            victims.append(v)
+                            free += COLOR_UNITS[color_of[v]]
+                        if free < need or not victims:
+                            continue
+                        # najmniej wywłaszczonych, potem jak najniższy ich priorytet, potem najlepszy kandydat
+                        cost = (len(victims), -sum(TRIAGE_ORDER[color_of[v]] for v in victims),
+                                _staff_score(s, _sim_load(s.id) - len(victims), p_color))
+                        if best_plan is None or cost < best_plan[0]:
+                            best_plan = (cost, s, victims)
 
-        if evicted_pair is not None:
-            chosen_staff, victim_id = evicted_pair
-            held_by_staff[chosen_staff.id].remove(victim_id)
-            sim_assigned_to[victim_id] = None
-            held_by_staff[chosen_staff.id].add(pid)
-            sim_assigned_to[pid] = chosen_staff.id
-            preempted_by[victim_id] = (pid, p_color)
-            # Wywłaszczony pacjent wraca do kolejki — może trafić do innego wolnego medyka (np. z tccc)
-            queue_ids.append(victim_id)
-            queue_ids[idx:] = sorted(queue_ids[idx:], key=_queue_sort_key)
+                if best_plan is not None:
+                    _, chosen_staff, victims = best_plan
+                    for victim_id in victims:
+                        held_by_staff[chosen_staff.id].remove(victim_id)
+                        sim_assigned_to[victim_id] = None
+                        preempted_by[victim_id] = (pid, p_color)
+                        # wywłaszczony pacjent wraca do kolejki — może trafić do innej wolnej osoby
+                        queue_ids.append(victim_id)
+                    held_by_staff[chosen_staff.id].add(pid)
+                    sim_assigned_to[pid] = chosen_staff.id
+                    queue_ids[idx:] = sorted(queue_ids[idx:], key=_queue_sort_key)
+                    placed = True
+            if placed:
+                if tier_no == 2:
+                    warnings.append(f"[GRUPA] {pid} (RED, {red_domain(patient_by_id[pid])}): brak dostępnego lekarza "
+                                    f"z właściwej grupy - przydział awaryjny do {sim_assigned_to[pid]}")
+                break
+
+        if placed:
             continue
-
         unmatched_ids.append(pid)
 
     # Pętla poprawek: zachłanny przydział robi jeden przebieg, więc wcześniejsze wybory mogą być
@@ -415,7 +533,10 @@ def _plan(
             cur_cost = _staff_score(staff_by_id[cur_sid], _sim_load(cur_sid) - 1, p_color)[0]
             better = [
                 s for s in on_duty_staff
-                if s.id != cur_sid and staff_matches_requirement(s, req) and _sim_load(s.id) < s.max_load
+                if s.id != cur_sid and staff_matches_requirement(s, req) and _fits(s.id, p_color)
+                and staff_can_handle(s, patient_by_id[pid])
+                and (p_color is not TriageColor.RED
+                     or red_tier(s, patient_by_id[pid]) <= red_tier(staff_by_id[cur_sid], patient_by_id[pid]))
                 and _staff_score(s, _sim_load(s.id), p_color)[0] < cur_cost
             ]
             if better:
@@ -745,20 +866,20 @@ def apply_assignments(
                     },
                 )
 
-            # Krok 3: przydziel nowych specjalistów (z kontrolą on_duty i max_load) + audyt 'patient.assign'
+            # Krok 3: przydziel nowych specjalistów (z kontrolą on_duty) + audyt 'patient.assign'.
+            # Limit obciążenia sprawdza plan (_plan): 1 CZERWONY / 2 ŻÓŁTYCH / 3 ZIELONYCH na osobę,
+            # więc current_load (liczba pacjentów) może przekroczyć max_load przy lekkich przypadkach.
             for a in assignments:
                 pid = a["patient_id"]
                 sid = a["staff_id"]
                 cur = c.execute(
                     "UPDATE staff SET current_load = current_load + 1, "
                     "updated_at = datetime('now','localtime') "
-                    "WHERE id = ? AND on_duty = 1 AND current_load < max_load",
+                    "WHERE id = ? AND on_duty = 1",
                     (sid,),
                 )
                 if cur.rowcount == 0:
-                    raise ValueError(
-                        f"Personel {sid} nie jest dostępny lub przekroczył limit obciążenia (max_load)"
-                    )
+                    raise ValueError(f"Personel {sid} nie jest dostępny (poza dyżurem)")
 
                 prop = json.loads(current_proposals[pid]) if current_proposals[pid] else {}
                 prop.pop("specialist", None)

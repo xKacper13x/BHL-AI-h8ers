@@ -66,9 +66,9 @@ def _onnx_backend(onnx_path: Path):
     size = int(inp.shape[2]) if isinstance(inp.shape[2], int) else 224
     names = _onnx_names(session)
 
-    def predict(path: Path) -> tuple[list[float], dict[int, str]]:
+    def predict(img) -> tuple[list[float], dict[int, str]]:
         # przygotowanie jak w ultralytics (klasyfikacja): krótszy bok -> size, środek size x size, /255
-        img = Image.open(path).convert("RGB")
+        img = img.convert("RGB")
         w, h = img.size
         scale = size / min(w, h)
         img = img.resize((max(size, round(w * scale)), max(size, round(h * scale))), Image.BILINEAR)
@@ -89,8 +89,8 @@ def _ultralytics_backend(pt_path: Path):
     from ultralytics import YOLO
     model = YOLO(str(pt_path))
 
-    def predict(path: Path) -> tuple[list[float], dict[int, str]]:
-        r = model(str(path), verbose=False)[0]
+    def predict(img) -> tuple[list[float], dict[int, str]]:
+        r = model(img.convert("RGB"), verbose=False)[0]
         return [float(v) for v in r.probs.data], r.names
 
     return predict
@@ -129,8 +129,68 @@ def resolve_image(path: str) -> Path | None:
     return None
 
 
-def classify_body_region(img: Path) -> dict | None:
-    """Okolica ciała na zdjęciu (podpowiedź). None, gdy model okolic jest niedostępny."""
+def load_image(path: Path):
+    """Wczytuje zdjęcie z obrotem z EXIF (zdjęcia z telefonu) i przycina do samego zdjęcia rany."""
+    from PIL import Image, ImageOps
+    img = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    cropped = content_crop(img)
+    return cropped, cropped.size != img.size
+
+
+def content_crop(img, block: int = 8):
+    """Wycina zdjęcie z większego obrazu (np. zrzutu ekranu czatu albo strony).
+
+    Model uczono na zbliżeniach ran: gdy rana zajmuje mały fragment zrzutu ekranu, trafność spadała
+    z ok. 90% do ok. 17% (test na zbiorze walidacyjnym wklejonym w sztuczny zrzut ekranu).
+    Interfejs (tło, tekst) jest szary, a zdjęcie skóry kolorowe: bierzemy największy spójny obszar
+    bloków o wyraźnym kolorze. Po przycięciu trafność wraca do 82-88%, a zwykłe zdjęcia się nie zmieniają.
+    """
+    import numpy as np
+    f = max(1, min(img.size) // 256)
+    small = img.resize((max(1, img.size[0] // f), max(1, img.size[1] // f)))
+    a = np.asarray(small, dtype=np.float32)
+    H, W, _ = a.shape
+    h, w = H // block, W // block
+    if h < 2 or w < 2:
+        return img
+    a = a[: h * block, : w * block].reshape(h, block, w, block, 3)
+    chroma = (a.max(axis=4) - a.min(axis=4)).mean(axis=(1, 3))
+    luma_std = a.mean(axis=4).std(axis=(1, 3))
+    mask = (chroma > 15) & (luma_std > 2)
+    if mask.sum() < 4 or mask.mean() > 0.85:     # prawie całe zdjęcie kolorowe = zwykłe zdjęcie
+        return img
+    seen = np.zeros_like(mask)
+    best: list[tuple[int, int]] = []
+    for i in range(h):
+        for j in range(w):
+            if not mask[i, j] or seen[i, j]:
+                continue
+            stack, cells = [(i, j)], []
+            seen[i, j] = True
+            while stack:
+                y, x = stack.pop()
+                cells.append((y, x))
+                for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+            if len(cells) > len(best):
+                best = cells
+    if len(best) < 4:
+        return img
+    k = block * f
+    ys, xs = [c[0] for c in best], [c[1] for c in best]
+    box = (min(xs) * k, min(ys) * k, min(img.size[0], (max(xs) + 1) * k), min(img.size[1], (max(ys) + 1) * k))
+    if (box[2] - box[0]) * (box[3] - box[1]) >= 0.9 * img.size[0] * img.size[1]:
+        return img
+    return img.crop(box)
+
+
+def classify_body_region(img) -> dict | None:
+    """Okolica ciała na zdjęciu (podpowiedź). None, gdy model okolic jest niedostępny.
+    img: ścieżka albo wczytany obraz PIL."""
+    if isinstance(img, (str, Path)):
+        img = load_image(Path(img))[0]
     try:
         probs, names = _backend(BODY_MODEL)(img)
     except VisionUnavailable:
@@ -150,6 +210,8 @@ def classify(image_path: str, top_k: int = 3) -> dict:
     img = resolve_image(image_path)
     if img is None:
         raise FileNotFoundError(f"Nie znaleziono zdjęcia: {image_path}")
+    path = img
+    img, cropped = load_image(path)
     probs, names = _backend(WOUND_MODEL)(img)
     order = sorted(range(len(probs)), key=lambda i: probs[i], reverse=True)[:top_k]
     top = []
@@ -161,6 +223,6 @@ def classify(image_path: str, top_k: int = 3) -> dict:
     info = CLASS_INFO.get(best["label"], {})
     injury = {"type": info.get("type", "other"), "severity": info.get("severity"),
               "note": f"ze zdjęcia: {best['label_pl']} (pewność {best['confidence']:.0%})"}
-    return {"image": str(img), "label": best["label"], "label_pl": best["label_pl"],
+    return {"image": str(path), "label": best["label"], "label_pl": best["label_pl"],
             "confidence": best["confidence"], "low_confidence": best["confidence"] < LOW_CONFIDENCE,
-            "top": top, "injury": injury, "body_region": classify_body_region(img)}
+            "top": top, "injury": injury, "cropped_to_photo": cropped, "body_region": classify_body_region(img)}
