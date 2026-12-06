@@ -98,7 +98,7 @@ class Agent:
                 args = {k: v for k, v in call.args.items() if k != PUBLIC_REASON_ARG}
                 emit(on_event, f"🔧 {call.name}" + (f": {reason}" if isinstance(reason, str) and reason.strip() else ""))
 
-                result = safe_dispatch(call.name, args)
+                result = safe_dispatch(call.name, args, user_text)
                 self.trace({"type": "tool", "iteration": iteration, "tool": call.name, "args": args, "result": result})
                 tool_results.append({"tool": call.name, "args": args, "result": result})
                 messages.append(tool_result_message(call, result, self.config.max_tool_output_chars))
@@ -120,10 +120,10 @@ class Agent:
 # =============================================================================
 
 
-def safe_dispatch(name: str, args: dict[str, Any]) -> dict[str, Any]:
+def safe_dispatch(name: str, args: dict[str, Any], raw_report: str = "") -> dict[str, Any]:
     """Narzędzie nigdy nie wywala pętli - błąd wraca do modelu jako wynik."""
     try:
-        result = dispatch_tool(name, args)
+        result = dispatch_tool(name, args, raw_report=raw_report)
     except Exception as exc:
         print(f"[medic] tool {name} crashed: {exc!r}", file=sys.stderr)
         return {"ok": False, "error": f"Narzędzie {name} zgłosiło błąd: {exc}"}
