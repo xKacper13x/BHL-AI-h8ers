@@ -1,4 +1,3 @@
-
 from collections.abc import Callable
 from datetime import datetime
 
@@ -93,6 +92,12 @@ def build_card(args: RegisterPatientArgs, patient_id: str, *,
         d = inj_arg.model_dump()
         inj, cell = _process_injury(d, d.get("severity") is not None, severe_bleeding, cell_lookup)
         by_key[(inj["type"], inj["region"])] = (inj, cell)
+
+    # "other" to tylko zaślepka ("boli palec"). Gdy operator doprecyzuje uraz w tej samej okolicy
+    # (np. otarcie, skręcenie), zaślepka znika - inaczej "other" blokowałby zielony kolor na zawsze.
+    specific_regions = {r for (t, r) in by_key if t != "other"}
+    for key in [k for k in by_key if k[0] == "other" and k[1] in specific_regions]:
+        del by_key[key]
 
     injuries, worst_cell, worst_rank, explicit_critical = [], None, 0, []
     for inj, cell in by_key.values():

@@ -210,6 +210,12 @@ PERFUSION_ALIASES = {
     "słabe": "poor",
     "niewyczuwalne": "poor",
 }
+MINOR_ALIASES = {
+    "drobny": True, "drobne": True, "drobna": True, "drobny uraz": True, "lekki": True, "lekkie": True,
+    "otarcie": True, "stłuczenie": True, "stluczenie": True, "skręcenie": True, "skrecenie": True,
+    "poważny": False, "powazny": False, "poważne": False, "powazne": False, "poważniejszy": False,
+    "powazniejszy": False, "złamanie": False, "zlamanie": False, "krwawi": False, "wygięty": False,
+}
 MENTAL_ALIASES = {
     "a": "A",
     "przytomny": "A",
@@ -360,7 +366,9 @@ def _normalize(args: dict[str, Any]) -> dict[str, Any]:
             low = value.strip().lower()
             if low in UNKNOWN_WORDS:
                 continue                     # brak pola = nieznane
-            if key in BOOL_FIELDS:
+            if key == "minor_injuries_only" and low in MINOR_ALIASES:
+                value = MINOR_ALIASES[low]
+            elif key in BOOL_FIELDS:
                 if low in YES_WORDS:
                     value = True
                 elif low in NO_WORDS:

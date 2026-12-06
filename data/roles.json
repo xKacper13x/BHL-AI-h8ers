@@ -1,95 +1,287 @@
 {
   "_meta": {
     "description": "Role personelu i ich możliwości: które rodzaje urazów (kolumny macierzy) do jakiego stopnia oraz które stany nagłe dana rola może samodzielnie prowadzić. Używane przez assign_specialists (medic/logic/capabilities.py).",
-    "severity_scale": ["lekki", "umiarkowany", "ciężki", "krytyczny"],
+    "severity_scale": [
+      "lekki",
+      "umiarkowany",
+      "ciężki",
+      "krytyczny"
+    ],
     "rank": "poziom kwalifikacji: algorytm nie przydziela wyżej wykwalifikowanej osoby, jeśli niżej wykwalifikowana wystarczy (oszczędza chirurga na ciężkie przypadki)",
     "preferred_for": "rodzaje urazów, do których ta rola jest pierwszym wyborem przy RED (np. chirurg — amputacja, krwotok, narządy wewnętrzne)",
-    "note": "Podział jest uproszczony na potrzeby prototypu i powinien zostać zweryfikowany przez osobę z wykształceniem medycznym."
+    "note": "Podział jest uproszczony na potrzeby prototypu i powinien zostać zweryfikowany przez osobę z wykształceniem medycznym.",
+    "max_triage": "najpilniejszy kolor triażu, jaki rola może prowadzić (brak = wszystkie); YELLOW = bez pacjentów CZERWONYCH",
+    "red_domains": "rodzaje CZERWONYCH przypadków, które rola prowadzi w pierwszej kolejności: uraz = amputacje, krwotoki, ciężkie rany i oparzenia; internistyczny = udar, zawał, hipotermia, hipoglikemia, drgawki, zatrucia, anafilaksja. Brak pola = bez podziału. Gdy nikt z właściwej grupy nie jest dostępny, przydział idzie do innych (z ostrzeżeniem)."
   },
   "roles": [
     {
       "id": "chirurg",
-      "name_pl": "Lekarz chirurg",
+      "name_pl": "Lekarz zabiegowy (chirurg, ortopeda)",
       "rank": 5,
       "natures": {
-        "superficial": "krytyczny", "open_wound": "krytyczny", "fracture": "krytyczny",
-        "dislocation_sprain": "krytyczny", "nerve": "krytyczny", "blood_vessel": "krytyczny",
-        "internal_organ": "krytyczny", "crush": "krytyczny", "amputation": "krytyczny",
-        "burn": "krytyczny", "cold_injury": "krytyczny"
+        "superficial": "krytyczny",
+        "open_wound": "krytyczny",
+        "fracture": "krytyczny",
+        "dislocation_sprain": "krytyczny",
+        "nerve": "krytyczny",
+        "blood_vessel": "krytyczny",
+        "internal_organ": "krytyczny",
+        "crush": "krytyczny",
+        "amputation": "krytyczny",
+        "burn": "krytyczny",
+        "cold_injury": "krytyczny"
       },
       "conditions": "*",
-      "preferred_for": ["internal_organ", "amputation", "blood_vessel", "crush"],
-      "default_competencies": ["triage", "tccc", "iv_access", "airway_advanced", "drug_admin", "chest_decompression", "burn_care"]
+      "preferred_for": [
+        "internal_organ",
+        "amputation",
+        "blood_vessel",
+        "crush"
+      ],
+      "default_competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_advanced",
+        "drug_admin",
+        "chest_decompression",
+        "burn_care"
+      ],
+      "red_domains": [
+        "uraz"
+      ]
     },
     {
       "id": "lekarz",
-      "name_pl": "Lekarz (medycyna ratunkowa / ogólny)",
+      "name_pl": "Lekarz zachowawczy (internista, medycyna ratunkowa, anestezjolog)",
       "rank": 4,
       "natures": {
-        "superficial": "krytyczny", "open_wound": "krytyczny", "fracture": "krytyczny",
-        "dislocation_sprain": "krytyczny", "nerve": "krytyczny", "blood_vessel": "krytyczny",
-        "internal_organ": "krytyczny", "crush": "krytyczny", "amputation": "krytyczny",
-        "burn": "krytyczny", "cold_injury": "krytyczny"
+        "superficial": "krytyczny",
+        "open_wound": "krytyczny",
+        "fracture": "krytyczny",
+        "dislocation_sprain": "krytyczny",
+        "nerve": "krytyczny",
+        "blood_vessel": "krytyczny",
+        "internal_organ": "krytyczny",
+        "crush": "krytyczny",
+        "amputation": "krytyczny",
+        "burn": "krytyczny",
+        "cold_injury": "krytyczny"
       },
       "conditions": "*",
-      "preferred_for": ["internal_organ", "nerve"],
-      "default_competencies": ["triage", "tccc", "iv_access", "airway_advanced", "drug_admin", "chest_decompression"]
+      "preferred_for": [
+        "internal_organ",
+        "nerve"
+      ],
+      "default_competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_advanced",
+        "drug_admin",
+        "chest_decompression"
+      ],
+      "red_domains": [
+        "internistyczny"
+      ]
     },
     {
       "id": "ratownik",
       "name_pl": "Ratownik medyczny",
       "rank": 3,
       "natures": {
-        "superficial": "krytyczny", "open_wound": "krytyczny", "fracture": "krytyczny",
-        "dislocation_sprain": "krytyczny", "nerve": "ciężki", "blood_vessel": "krytyczny",
-        "internal_organ": "ciężki", "crush": "ciężki", "amputation": "krytyczny",
-        "burn": "ciężki", "cold_injury": "krytyczny"
+        "superficial": "krytyczny",
+        "open_wound": "krytyczny",
+        "fracture": "krytyczny",
+        "dislocation_sprain": "krytyczny",
+        "nerve": "ciężki",
+        "blood_vessel": "krytyczny",
+        "internal_organ": "ciężki",
+        "crush": "ciężki",
+        "amputation": "krytyczny",
+        "burn": "ciężki",
+        "cold_injury": "krytyczny"
       },
-      "conditions": ["hemorrhagic_shock", "tension_pneumothorax", "traumatic_brain_injury", "hypothermia",
-                     "frostbite", "heat_exhaustion", "heat_stroke", "dehydration", "hypoglycemia",
-                     "anaphylaxis", "asthma_attack", "airway_burn_smoke", "carbon_monoxide", "blast_injury",
-                     "seizure", "stroke", "heart_attack", "choking", "electrical_injury", "acute_stress_reaction"],
-      "preferred_for": ["blood_vessel", "amputation", "fracture"],
-      "default_competencies": ["triage", "tccc", "iv_access", "airway_basic", "chest_decompression"]
+      "conditions": [
+        "hemorrhagic_shock",
+        "tension_pneumothorax",
+        "traumatic_brain_injury",
+        "hypothermia",
+        "frostbite",
+        "heat_exhaustion",
+        "heat_stroke",
+        "dehydration",
+        "hypoglycemia",
+        "anaphylaxis",
+        "asthma_attack",
+        "airway_burn_smoke",
+        "carbon_monoxide",
+        "blast_injury",
+        "seizure",
+        "stroke",
+        "heart_attack",
+        "choking",
+        "electrical_injury",
+        "acute_stress_reaction"
+      ],
+      "preferred_for": [
+        "blood_vessel",
+        "amputation",
+        "fracture"
+      ],
+      "default_competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "airway_basic",
+        "chest_decompression"
+      ]
     },
     {
       "id": "pielegniarka",
       "name_pl": "Pielęgniarka / pielęgniarz",
       "rank": 3,
       "natures": {
-        "superficial": "krytyczny", "open_wound": "ciężki", "fracture": "umiarkowany",
-        "dislocation_sprain": "ciężki", "blood_vessel": "umiarkowany",
-        "burn": "ciężki", "cold_injury": "ciężki"
+        "superficial": "krytyczny",
+        "open_wound": "ciężki",
+        "fracture": "umiarkowany",
+        "dislocation_sprain": "ciężki",
+        "blood_vessel": "umiarkowany",
+        "burn": "ciężki",
+        "cold_injury": "ciężki"
       },
-      "conditions": ["hypothermia", "frostbite", "heat_exhaustion", "dehydration", "hypoglycemia",
-                     "asthma_attack", "seizure", "acute_stress_reaction"],
-      "preferred_for": ["burn", "open_wound", "cold_injury"],
-      "default_competencies": ["tccc", "iv_access", "drug_admin", "burn_care"]
+      "conditions": [
+        "hypothermia",
+        "frostbite",
+        "heat_exhaustion",
+        "dehydration",
+        "hypoglycemia",
+        "asthma_attack",
+        "seizure",
+        "acute_stress_reaction"
+      ],
+      "preferred_for": [
+        "burn",
+        "open_wound",
+        "cold_injury"
+      ],
+      "default_competencies": [
+        "tccc",
+        "iv_access",
+        "drug_admin",
+        "burn_care"
+      ]
     },
     {
       "id": "sanitariusz",
       "name_pl": "Sanitariusz (ratownik pola walki)",
       "rank": 2,
       "natures": {
-        "superficial": "ciężki", "open_wound": "umiarkowany", "fracture": "umiarkowany",
-        "dislocation_sprain": "umiarkowany", "blood_vessel": "krytyczny", "amputation": "krytyczny",
-        "burn": "lekki", "cold_injury": "umiarkowany"
+        "superficial": "ciężki",
+        "open_wound": "umiarkowany",
+        "fracture": "umiarkowany",
+        "dislocation_sprain": "umiarkowany",
+        "blood_vessel": "krytyczny",
+        "amputation": "krytyczny",
+        "burn": "lekki",
+        "cold_injury": "umiarkowany"
       },
-      "conditions": ["hypothermia", "frostbite", "heat_exhaustion", "dehydration", "acute_stress_reaction"],
+      "conditions": [
+        "hypothermia",
+        "frostbite",
+        "heat_exhaustion",
+        "dehydration",
+        "acute_stress_reaction"
+      ],
       "preferred_for": [],
       "note": "Krwotok i amputacja do poziomu krytycznego tylko jako tamowanie (staza, opatrunek uciskowy) do czasu przejęcia przez ratownika/lekarza.",
-      "default_competencies": ["tccc", "airway_basic", "patient_transport"]
+      "default_competencies": [
+        "tccc",
+        "airway_basic",
+        "patient_transport"
+      ]
     },
     {
       "id": "kierowca_sanitariusz",
       "name_pl": "Kierowca-sanitariusz",
       "rank": 1,
       "natures": {
-        "superficial": "umiarkowany", "open_wound": "lekki", "dislocation_sprain": "lekki", "cold_injury": "lekki"
+        "superficial": "umiarkowany",
+        "open_wound": "lekki",
+        "dislocation_sprain": "lekki",
+        "cold_injury": "lekki"
       },
-      "conditions": ["dehydration", "acute_stress_reaction"],
+      "conditions": [
+        "dehydration",
+        "acute_stress_reaction"
+      ],
       "preferred_for": [],
-      "default_competencies": ["tccc", "driving_c", "patient_transport"]
+      "default_competencies": [
+        "tccc",
+        "driving_c",
+        "patient_transport"
+      ]
+    },
+    {
+      "id": "lekarz_lekkie",
+      "name_pl": "Lekarz (tylko przypadki lekkie i średnie)",
+      "rank": 3,
+      "max_triage": "YELLOW",
+      "natures": {
+        "superficial": "umiarkowany",
+        "open_wound": "umiarkowany",
+        "fracture": "umiarkowany",
+        "dislocation_sprain": "umiarkowany",
+        "burn": "umiarkowany",
+        "cold_injury": "umiarkowany",
+        "nerve": "umiarkowany"
+      },
+      "conditions": [
+        "hypothermia",
+        "frostbite",
+        "heat_exhaustion",
+        "dehydration",
+        "hypoglycemia",
+        "asthma_attack",
+        "acute_stress_reaction"
+      ],
+      "preferred_for": [],
+      "default_competencies": [
+        "triage",
+        "tccc",
+        "iv_access",
+        "drug_admin"
+      ],
+      "note": "Nie obsługuje pacjentów CZERWONYCH ani obrażeń ciężkich/krytycznych."
+    },
+    {
+      "id": "pielegniarka_lekkie",
+      "name_pl": "Pielęgniarka (bez ciężkich przypadków)",
+      "rank": 2,
+      "max_triage": "YELLOW",
+      "natures": {
+        "superficial": "umiarkowany",
+        "open_wound": "umiarkowany",
+        "dislocation_sprain": "umiarkowany",
+        "burn": "umiarkowany",
+        "cold_injury": "umiarkowany",
+        "fracture": "umiarkowany"
+      },
+      "conditions": [
+        "hypothermia",
+        "frostbite",
+        "heat_exhaustion",
+        "dehydration",
+        "hypoglycemia",
+        "acute_stress_reaction"
+      ],
+      "preferred_for": [],
+      "default_competencies": [
+        "tccc",
+        "iv_access",
+        "drug_admin"
+      ],
+      "note": "Nie obsługuje pacjentów CZERWONYCH ani obrażeń ciężkich/krytycznych."
     }
   ]
 }

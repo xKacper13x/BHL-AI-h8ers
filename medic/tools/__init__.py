@@ -50,6 +50,7 @@ from medic.tools import relieve_staff as _relieve_staff_mod
 from medic.tools import register as _register
 from medic.tools import specialists as _specialists
 from medic.tools import supplies as _supplies
+from medic.logic import care_time as _care_time
 
 from medic.tools.approvals import (  # noqa: F401
     commit_proposal,
@@ -302,19 +303,40 @@ def _release_patient(con, query: str, outcome: str) -> dict[str, Any]:
         who = ", ".join(_db.patient_display(c) for c in cands) if cands else "brak w rejestrze"
         return {"ok": False, "error": f"Nie rozpoznano pacjenta '{query}' ({who}). Dopytaj operatora."}
     freed = p.assigned_staff_id
+    started = _care_time.assignment_start(con, p.id, freed) if freed else None
+    expected = _care_time.estimate(p, con)["minutes"]
     with con:
         if freed:
             con.execute("UPDATE staff SET current_load = MAX(current_load - 1, 0), "
                         "updated_at = datetime('now','localtime') WHERE id = ?", (freed,))
         con.execute("UPDATE patients SET status = ?, assigned_staff_id = NULL, "
                     "updated_at = datetime('now','localtime') WHERE id = ?", (outcome, p.id))
-        _db.audit(con, "operator", "patient.release", {"patient": p.id, "outcome": outcome, "freed_staff": freed})
+        # "staff" - para patient.assign -> patient.release uczy szacowanie czasu opieki (medic/logic/care_time.py)
+        _db.audit(con, "operator", "patient.release",
+                  {"patient": p.id, "outcome": outcome, "freed_staff": freed, "staff": freed})
     waiting = con.execute("SELECT COUNT(*) FROM patients WHERE status = 'waiting' "
                           "AND triage_color IS NOT NULL").fetchone()[0]
     outcome_pl = "wypisany / przekazany dalej" if outcome == "evacuated" else "zgon"
+    took = ""
+    if started:
+        from datetime import datetime as _dt
+        took = f"Opieka trwała {int((_dt.now() - started).total_seconds() / 60)} min (przewidywano ~{expected} min). "
+    # zwolnione miejsce -> propozycja dla następnego w kolejce (tylko propozycja, zatwierdza operator)
+    nxt_txt, nxt = "", None
+    if freed:
+        try:
+            plan = _specialists.handle({}, con=con)
+            nxt = next((a for a in plan.get("assignments", []) if a.get("staff_id") == freed), None)
+            if nxt:
+                np_ = _db.get_patient(con, nxt["patient_id"])
+                nxt_txt = (f"Następny w kolejce dla zwolnionej osoby: {_db.patient_display(np_)} "
+                           f"[{nxt['triage_color']}] - propozycja do zatwierdzenia. ")
+        except Exception:   # noqa: BLE001 — propozycja to dodatek
+            pass
     return {"ok": True, "patient_id": p.id, "freed_staff_id": freed, "waiting_count": waiting,
+            "next_assignment": nxt,
             "summary": f"{_db.patient_display(p)}: {outcome_pl}. "
-                       + (f"Zwolniono miejsce u {freed}. " if freed else "")
+                       + (f"Zwolniono miejsce u {freed}. " if freed else "") + took + nxt_txt
                        + f"W kolejce czeka: {waiting}."}
 
 
@@ -450,6 +472,28 @@ def _ids_from_names(con, values) -> tuple[list[str] | None, list[str]]:
     return ids or None, problems
 
 
+def _wait_eta(con, p) -> str:
+    """Szacowany czas oczekiwania: kiedy zwolni się najwcześniej osoba, która może przejąć pacjenta."""
+    if p is None:
+        return ""
+    try:
+        req = _specialists.resolve_required_competency(p)
+        eta = _care_time.staff_free_eta(con)
+        fits = [(eta[s.id], s) for s in _db.list_staff(con)
+                if s.id in eta and s.on_duty and _specialists.staff_matches_requirement(s, req)
+                and _specialists.staff_can_handle(s, p)]
+        if p.triage_color == "RED":    # najpierw lekarze z właściwej grupy (uraz / internistyczny)
+            fits.sort(key=lambda x: (_specialists.red_tier(x[1], p), x[0]))
+        else:
+            fits.sort(key=lambda x: x[0])
+        if fits:
+            m, s = fits[0]
+            return f" Szacowany czas oczekiwania: ~{m} min (zwolni się {s.name})."
+    except Exception:   # noqa: BLE001 — szacunek to dodatek
+        pass
+    return ""
+
+
 def _auto_assign(con, patient_id: str) -> tuple[str, bool]:
     """Propozycja przydziału personelu zaraz po rejestracji (tylko propozycja - zatwierdza operator).
     Zwraca (komunikat, czy pacjent czeka bez personelu)."""
@@ -461,13 +505,15 @@ def _auto_assign(con, patient_id: str) -> tuple[str, bool]:
         return f"Nie udało się zaproponować przydziału: {e}", False
     if not plan.get("ok", True):
         return f"Nie udało się zaproponować przydziału: {plan.get('error')}", False
+    p = _db.get_patient(con, patient_id)
+    est = _care_time.estimate(p, con)["minutes"] if p else None
     for a in plan.get("assignments", []):
         if a["patient_id"] == patient_id:
             moved = f" (przeniesiony od {a['reassigned_from']})" if a.get("reassigned_from") else ""
-            return (f"Propozycja przydziału: {a['staff_name']} ({a['staff_role']}){moved}. "
-                    "Wymaga zatwierdzenia przez operatora."), False
+            return (f"Propozycja przydziału: {a['staff_name']} ({a['staff_role']}){moved}, "
+                    f"przewidywany czas opieki ~{est} min. Wymaga zatwierdzenia przez operatora."), False
     if any(w.get("patient_id") == patient_id for w in plan.get("waiting", [])):
-        return "Brak wolnego personelu z wymaganą kompetencją: pacjent czeka.", True
+        return "Brak wolnego personelu z wymaganą kompetencją: pacjent czeka." + _wait_eta(con, p), True
     return "Przydział bez zmian.", False
 
 
