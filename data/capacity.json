@@ -1,0 +1,25 @@
+{
+  "_meta": {
+    "description": "Wagi obłożenia personelu. Każda osoba ma pojemność (staff_capacity, domyślnie 100 pkt), każdy pacjent zajmuje tyle punktów, ile wynosi waga jego koloru triażu plus modyfikatory za to, jak bardzo jest absorbujący. Przydział nigdy nie przekracza pojemności. Wyjątek: osoba bez żadnego pacjenta może zawsze wziąć jednego, którego jej rola obejmuje (żeby zbyt wysoka waga nie blokowała przydziału na zawsze).",
+    "weights": "punkty bazowe za kolor triażu; UNTRIAGED = szkic karty bez koloru",
+    "modifiers": "dodatkowe punkty za pacjenta; wynik ograniczony do max_weight. Ustaw 0, żeby wyłączyć",
+    "role_capacity": "opcjonalnie inna pojemność dla roli (id z roles.json), np. ratownik 120",
+    "use_max_load": "true = dodatkowo limit liczby pacjentów z staff.max_load (seed.json); false = liczą się tylko wagi"
+  },
+  "staff_capacity": 100,
+  "role_capacity": {},
+  "weights": {
+    "RED": 100,
+    "YELLOW": 50,
+    "GREEN": 30,
+    "UNTRIAGED": 30
+  },
+  "modifiers": {
+    "per_extra_injury": 5,
+    "per_condition": 5,
+    "poor_perfusion": 10,
+    "altered_mental_status": 10,
+    "max_weight": 100
+  },
+  "use_max_load": false
+}

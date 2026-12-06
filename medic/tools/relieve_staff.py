@@ -18,7 +18,8 @@ from pydantic import BaseModel, Field
 
 from medic.constants import PatientStatus, TriageColor
 from medic.db import db as _db
-from medic.tools.specialists import (CAPACITY_UNITS, COLOR_UNITS, UNTRIAGED_UNITS, _effective_competencies,
+from medic.logic import capacity as _cap
+from medic.tools.specialists import (_effective_competencies,
                                     resolve_required_competency, staff_can_handle, staff_matches_requirement)
 
 NAME = "relieve_staff"
@@ -63,11 +64,11 @@ def run(args: RelieveStaffArgs, con) -> dict:
     load = {s.id: max(s.current_load, len(held[s.id])) for s in staff}
 
     def _u(p) -> int:
-        c = _color(p)
-        return COLOR_UNITS.get(TriageColor(c), UNTRIAGED_UNITS) if c in ("RED", "YELLOW", "GREEN") else UNTRIAGED_UNITS
+        return _cap.patient_weight(p)
 
-    # pojemność: 1 CZERWONY / 2 ŻÓŁTYCH / 3 ZIELONYCH na osobę (jednostki z specialists.py)
+    # pojemność: wagi pacjentów i pojemność osób z data/capacity.json
     units = {s.id: sum(_u(p) for p in held[s.id]) for s in staff}
+    cap = {s.id: _cap.staff_capacity(s) for s in staff}
 
     def is_doctor(s) -> bool:
         return (s.role_id or "") in DOCTOR_ROLES
@@ -80,7 +81,7 @@ def run(args: RelieveStaffArgs, con) -> dict:
             return {"text": f"Nie ma w personelu osoby pasującej do '{args.staff}'.", "error": "not_found"}
 
     overloaded = [s for s in targets if s.on_duty and (
-        s.fatigue >= args.fatigue_threshold or units[s.id] >= CAPACITY_UNITS
+        s.fatigue >= args.fatigue_threshold or units[s.id] >= cap[s.id]
         or (is_doctor(s) and any(_color(p) in ("YELLOW", "GREEN") for p in held[s.id])))]
 
     handovers, rest, lines = [], [], []
@@ -89,7 +90,7 @@ def run(args: RelieveStaffArgs, con) -> dict:
                        key=lambda p: 0 if _color(p) == "GREEN" else 1)
         for p in light:
             req = resolve_required_competency(p)
-            cands = [c for c in staff if c.on_duty and c.id != s.id and units[c.id] + _u(p) <= CAPACITY_UNITS
+            cands = [c for c in staff if c.on_duty and c.id != s.id and _cap.fits(units[c.id], _u(p), cap[c.id])
                      and c.fatigue < args.fatigue_threshold and staff_matches_requirement(c, req)
                      and staff_can_handle(c, p)
                      and len(_effective_competencies(c)) <= len(_effective_competencies(s))]
@@ -121,7 +122,7 @@ def run(args: RelieveStaffArgs, con) -> dict:
     for r in rest:
         sub = f", zastępstwo: {r['substitute']} (odpoczywa)" if r["substitute"] else ", brak wypoczętego zastępstwa w tej roli"
         lines.append(f"- {r['staff']} – zmęczenie {r['fatigue']}/10: zejście z dyżuru{sub}")
-    status = [f"{s.name}: {load[s.id]} pacj. (obłożenie {round(100 * units[s.id] / CAPACITY_UNITS)}%), zmęczenie {s.fatigue}/10"
+    status = [f"{s.name}: {load[s.id]} pacj. (obłożenie {round(100 * units[s.id] / cap[s.id])}%), zmęczenie {s.fatigue}/10"
               for s in sorted(overloaded, key=lambda x: -x.fatigue)]
 
     if not lines:

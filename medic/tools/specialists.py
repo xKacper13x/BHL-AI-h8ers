@@ -11,13 +11,13 @@ Kontrakt (zgodnie z medic/db/db.py, models.py, constants.py, register.py i suppl
         oraz BLACK / evacuated / deceased są pomijani (z ostrzeżeniem dla NULL);
       * sortowanie kolejki zgodnie z constants.TRIAGE_ORDER: RED (0) -> YELLOW (1) -> GREEN (2), FIFO;
       * dobór personelu na służbie (on_duty = 1) z wymaganą kompetencją i wolną pojemnością:
-        jedna osoba prowadzi naraz 1 CZERWONEGO albo 2 ŻÓŁTYCH albo 3 ZIELONYCH (CAPACITY_UNITS),
+        wagi pacjentów i pojemność osób z data/capacity.json (medic/logic/capacity.py),
         minimalizujący wskaźnik obciążenia z db.available_staff(): fatigue + 2 * current_load;
       * wywłaszczanie priorytetowe (preempt=True): gdy dla nowego pacjenta o wyższym priorytecie
         (np. RED) brakuje wolnego specjalisty, przejmuje on slot od już przypisanego pacjenta
         o niższym priorytecie (np. GREEN), który trafia do ponownego przydziału lub kolejki
         oczekujących (self_care_procedure);
-      * GWARANCJE: (1) nikt nie dostaje pacjenta ponad pojemność ani max_load - sprawdza plan,
+      * GWARANCJE: (1) nikt nie dostaje pacjenta ponad pojemność (wagi z data/capacity.json) - sprawdza plan,
         siatka [LIMIT] i transakcja zapisu (rollback); (2) jeśli KTOKOLWIEK na dyżurze, komu rola
         na to pozwala, ma miejsce, pacjent zostaje przydzielony (kompetencja to preferencja,
         siatka bezpieczeństwa po pętli); (3) ŻÓŁTY / ZIELONY trafia do lekarza tylko wtedy,
@@ -45,6 +45,7 @@ from pydantic import ValidationError
 from medic.constants import TRIAGE_ALGORITHM, TRIAGE_ORDER, PatientStatus, TriageColor
 from medic.db import db as _db
 from medic.db.models import AssignSpecialistsArgs, Patient, Staff, tool_schema
+from medic.logic import capacity as _cap
 
 TOOL_NAME = "assign_specialists"
 TOOL_SCHEMA = tool_schema(TOOL_NAME, AssignSpecialistsArgs)
@@ -212,14 +213,11 @@ def _effective_competencies(staff: Staff) -> set[str]:
     return comps
 
 
-# Pojemność personelu zależy od koloru triażu: jedna osoba prowadzi naraz
-# 1 CZERWONEGO albo 2 ŻÓŁTYCH albo 3 ZIELONYCH (lub mieszankę, np. 1 ŻÓŁTY + 1 ZIELONY).
-# Liczymy w jednostkach: pełne obłożenie = 6.
-CAPACITY_UNITS = 6
+# Pojemność personelu: wagi z data/capacity.json (medic/logic/capacity.py). Osoba ma np. 100 pkt,
+# pacjent zajmuje wagę swojego koloru (domyślnie RED 100 / YELLOW 50 / GREEN 30) + modyfikatory
+# za kolejne obrażenia, stany nagłe, słabą perfuzję i zaburzoną przytomność.
 DOCTOR_ROLE_IDS = {"chirurg", "lekarz"}
 DOCTOR_RESERVE_PENALTY = 20
-COLOR_UNITS = {TriageColor.RED: 6, TriageColor.YELLOW: 3, TriageColor.GREEN: 2}
-UNTRIAGED_UNITS = 2          # pacjent bez koloru u kogoś (szkic karty) - liczymy jak ZIELONY
 
 _ROLES_PATH = Path(__file__).resolve().parents[2] / "data" / "roles.json"
 _SEV_RANK = {"lekki": 1, "umiarkowany": 2, "ciężki": 3, "krytyczny": 4}
@@ -422,29 +420,35 @@ def _plan(
     def _sim_load(sid: str) -> int:
         return external_load[sid] + len(held_by_staff[sid])
 
+    weight_of: dict[str, int] = {p.id: _cap.patient_weight(p) for p in active_patients}
+    cap_of: dict[str, int] = {s.id: _cap.staff_capacity(s) for s in all_staff}
+    count_limit = _cap.use_max_load()
+
     def _units(sid: str) -> int:
-        """Zajęte jednostki pojemności (CZERWONY 6, ŻÓŁTY 3, ZIELONY 2; pełne obłożenie = 6)."""
+        """Zajęte punkty pojemności osoby (suma wag jej pacjentów)."""
         st = staff_by_id[sid]
         ext = 0
         if external_load[sid]:                 # obciążenie spoza tabeli pacjentów (np. demo w seed.json)
-            ext = round(CAPACITY_UNITS * external_load[sid] / max(1, st.max_load))
-        held = sum(COLOR_UNITS.get(color_of.get(x), UNTRIAGED_UNITS) for x in held_by_staff[sid])
-        return ext + held
+            ext = round(cap_of[sid] * external_load[sid] / max(1, st.max_load))
+        return ext + sum(weight_of.get(x, 0) for x in held_by_staff[sid])
 
-    def _fits(sid: str, color: TriageColor) -> bool:
-        return _units(sid) + COLOR_UNITS[color] <= CAPACITY_UNITS
+    def _count_ok(st: Staff, n: int) -> bool:
+        return not count_limit or n <= max(1, st.max_load or 1)
+
+    def _overloaded(sid: str) -> bool:
+        """Przekroczona pojemność (jeden pacjent u pustej osoby to zawsze dozwolony wyjątek)."""
+        n = len(held_by_staff[sid]) + external_load[sid]
+        return (_units(sid) > cap_of[sid] and n > 1) or not _count_ok(staff_by_id[sid], n)
 
     def _is_doctor(st: Staff) -> bool:
         return (st.role_id or "") in DOCTOR_ROLE_IDS
 
-    def _fits_hard(sid: str, color: TriageColor) -> bool:
-        """TWARDY limit: nigdy ponad pojemność (1 CZERWONY / 2 ŻÓŁTYCH / 3 ZIELONYCH) ani ponad max_load."""
+    def _fits_hard(sid: str, pid: str) -> bool:
+        """TWARDY limit: osoba pełna nie dostaje nikogo, suma wag nie przekracza jej pojemności."""
         st = staff_by_id[sid]
-        if not st.on_duty:
+        if not st.on_duty or not _count_ok(st, _sim_load(sid) + 1):
             return False
-        if _units(sid) + COLOR_UNITS[color] > CAPACITY_UNITS:
-            return False
-        return _sim_load(sid) + 1 <= max(1, st.max_load or CAPACITY_UNITS)
+        return _cap.fits(_units(sid), weight_of[pid], cap_of[sid])
 
     def _tiers(pid: str) -> list[list[Staff]]:
         """Kandydaci w kolejności preferencji. Twardy warunek: dyżur + zakres roli (staff_can_handle).
@@ -464,7 +468,7 @@ def _plan(
 
     def _try_free(pid: str, grp: list[Staff]) -> str | None:
         color = color_of[pid]
-        free = [st for st in grp if _fits_hard(st.id, color)]
+        free = [st for st in grp if _fits_hard(st.id, pid)]
         if not free:
             return None
         chosen = min(free, key=lambda st: _staff_score(st, _sim_load(st.id), color))
@@ -475,10 +479,10 @@ def _plan(
     def _try_preempt(pid: str, grp: list[Staff]) -> str | None:
         """Zwalnia miejsce, odbierając pacjentów o NIŻSZYM priorytecie (wracają do kolejki)."""
         color = color_of[pid]
-        need = COLOR_UNITS[color]
+        need = weight_of[pid]
         best: tuple[tuple, Staff, list[str]] | None = None
         for st in grp:
-            free = CAPACITY_UNITS - _units(st.id)
+            used = _units(st.id)
             lower = sorted(
                 [x for x in held_by_staff[st.id]
                  if color_of.get(x) is not None and TRIAGE_ORDER[color_of[x]] > TRIAGE_ORDER[color]],
@@ -486,13 +490,13 @@ def _plan(
             )
             victims: list[str] = []
             for v in lower:
-                if free >= need:
+                if _cap.fits(used, need, cap_of[st.id]):
                     break
                 victims.append(v)
-                free += COLOR_UNITS[color_of[v]]
-            if free < need or not victims:
+                used -= weight_of[v]
+            if not victims or not _cap.fits(used, need, cap_of[st.id]):
                 continue
-            if _sim_load(st.id) - len(victims) + 1 > max(1, st.max_load or CAPACITY_UNITS):
+            if not _count_ok(st, _sim_load(st.id) - len(victims) + 1):
                 continue
             cost = (len(victims), -sum(TRIAGE_ORDER[color_of[v]] for v in victims),
                     _staff_score(st, _sim_load(st.id) - len(victims), color))
@@ -583,7 +587,7 @@ def _plan(
             cur_cost = _staff_score(staff_by_id[cur_sid], _sim_load(cur_sid) - 1, p_color)[0]
             better = [
                 s for s in on_duty_staff
-                if s.id != cur_sid and staff_matches_requirement(s, req) and _fits_hard(s.id, p_color)
+                if s.id != cur_sid and staff_matches_requirement(s, req) and _fits_hard(s.id, pid)
                 and not (p_color is not TriageColor.RED and _is_doctor(s) and not _is_doctor(staff_by_id[cur_sid]))
                 and staff_can_handle(s, patient_by_id[pid])
                 and (p_color is not TriageColor.RED
@@ -618,8 +622,7 @@ def _plan(
         new_here = sorted([x for x in held_by_staff[st.id] if x in color_of
                            and patient_by_id[x].assigned_staff_id != st.id],
                           key=_queue_sort_key, reverse=True)
-        while new_here and (_units(st.id) > CAPACITY_UNITS or not st.on_duty
-                            or _sim_load(st.id) > max(1, st.max_load or CAPACITY_UNITS)):
+        while new_here and (_overloaded(st.id) or not st.on_duty):
             x = new_here.pop(0)
             held_by_staff[st.id].remove(x)
             sim_assigned_to[x] = None
@@ -739,6 +742,9 @@ def _plan(
             "max_load": s.max_load,
             "fatigue": s.fatigue,
             "score": s.fatigue + 2 * _sim_load(s.id),
+            "capacity_used": _units(s.id),
+            "capacity": cap_of[s.id],
+            "capacity_pct": round(100 * _units(s.id) / max(1, cap_of[s.id])),
         }
         for s in on_duty_staff
     ]
@@ -853,37 +859,29 @@ def _backup_before_write(con: sqlite3.Connection) -> str | None:
     return str(target)
 
 
+def _held_db(con: sqlite3.Connection, staff_id: str) -> list[Patient]:
+    return [p for p in _db.list_patients(con, active_only=True)
+            if p.assigned_staff_id == staff_id and _val(p.status) not in INACTIVE_STATUSES]
+
+
 def staff_units_db(con: sqlite3.Connection, staff_id: str) -> int:
-    """Zajęte jednostki pojemności osoby wg bazy (aktywni pacjenci z assigned_staff_id)."""
-    rows = con.execute(
-        "SELECT triage_color FROM patients WHERE assigned_staff_id = ? AND status NOT IN (?, ?)",
-        (staff_id, PatientStatus.EVACUATED.value, PatientStatus.DECEASED.value),
-    ).fetchall()
-    units = 0
-    for r in rows:
-        try:
-            units += COLOR_UNITS.get(TriageColor(str(r[0]).upper()), UNTRIAGED_UNITS) if r[0] else UNTRIAGED_UNITS
-        except ValueError:
-            units += UNTRIAGED_UNITS
-    return units
+    """Zajęte punkty pojemności osoby wg bazy (suma wag aktywnych pacjentów z assigned_staff_id)."""
+    return sum(_cap.patient_weight(p) for p in _held_db(con, staff_id))
 
 
 def capacity_violation(con: sqlite3.Connection, staff_id: str) -> str | None:
-    """Opis naruszenia limitu (pojemność 6 jednostek, max_load, dyżur) albo None, gdy wszystko w normie."""
-    st = con.execute("SELECT name, on_duty, max_load FROM staff WHERE id = ?", (staff_id,)).fetchone()
+    """Opis naruszenia limitu (pojemność z data/capacity.json, dyżur) albo None, gdy wszystko w normie."""
+    st = next((s for s in _db.list_staff(con) if s.id == staff_id), None)
     if st is None:
         return f"nie ma personelu {staff_id}"
-    if not st["on_duty"]:
-        return f"{st['name']} nie jest na dyżurze"
-    units = staff_units_db(con, staff_id)
-    if units > CAPACITY_UNITS:
-        return f"{st['name']} miałby obłożenie {round(100 * units / CAPACITY_UNITS)}% (limit 100%)"
-    count = con.execute(
-        "SELECT COUNT(*) FROM patients WHERE assigned_staff_id = ? AND status NOT IN (?, ?)",
-        (staff_id, PatientStatus.EVACUATED.value, PatientStatus.DECEASED.value),
-    ).fetchone()[0]
-    if count > max(1, st["max_load"] or CAPACITY_UNITS):
-        return f"{st['name']} miałby {count} pacjentów (limit {st['max_load']})"
+    if not st.on_duty:
+        return f"{st.name} nie jest na dyżurze"
+    held = _held_db(con, staff_id)
+    units, cap = sum(_cap.patient_weight(p) for p in held), _cap.staff_capacity(st)
+    if units > cap and len(held) > 1:
+        return f"{st.name} miałby obłożenie {round(100 * units / cap)}% (limit 100%)"
+    if _cap.use_max_load() and len(held) > max(1, st.max_load or 1):
+        return f"{st.name} miałby {len(held)} pacjentów (limit {st.max_load})"
     return None
 
 
